@@ -1077,4 +1077,20 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    id: "039_notification_abonnement",
+    statements: [
+      // Notification « X s'est abonné à vous » (30 novembre 2026).
+      `ALTER TABLE notifications DROP CONSTRAINT notifications_kind_check`,
+      `ALTER TABLE notifications ADD CONSTRAINT notifications_kind_check CHECK (kind IN ('reply', 'room_message', 'moderation', 'mention', 'best_answer', 'relay', 'follow'))`,
+    ],
+  },
+  {
+    id: "040_radio_flash",
+    statements: [
+      // Radio (30 novembre 2026) : un « flash » par article (source, titre, l'essentiel), lu à la suite des autres.
+      `ALTER TABLE post_audio DROP CONSTRAINT IF EXISTS post_audio_kind_check`,
+      `ALTER TABLE post_audio ADD CONSTRAINT post_audio_kind_check CHECK (kind IN ('article', 'synthese', 'flash'))`,
+    ],
+  },
 ];

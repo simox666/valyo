@@ -69,6 +69,20 @@ export async function notifyRoomMessage(q: Query, roomId: string, authorId: stri
   return followers.length;
 }
 
+/**
+ * « X s'est abonné à vous ». Une seule fois par paire de membres : se désabonner puis se réabonner
+ * ne renvoie rien. Jamais vers un compte inactif, ni vers quelqu'un qui a bloqué le nouvel abonné.
+ */
+export async function notifyFollow(q: Query, followerId: string, followeeId: string) {
+  await q(
+    `INSERT INTO notifications (user_id, kind, actor_id)
+     SELECT $1, 'follow', $2 FROM users u WHERE u.id = $1 AND u.status = 'active'
+       AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = $2)
+       AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = $1 AND n.kind = 'follow' AND n.actor_id = $2)`,
+    [followeeId, followerId],
+  );
+}
+
 /** Perte d'accès à un salon (D30) : plus aucune référence privée dans les notifications. */
 export async function purgeRoomNotifications(q: Query, roomId: string, userId: string) {
   await q(`DELETE FROM notifications WHERE user_id = $1 AND room_id = $2`, [userId, roomId]);
@@ -76,13 +90,15 @@ export async function purgeRoomNotifications(q: Query, roomId: string, userId: s
 
 export interface NotificationView {
   id: string;
-  kind: "reply" | "room_message" | "moderation" | "mention" | "best_answer" | "relay";
+  kind: "reply" | "room_message" | "moderation" | "mention" | "best_answer" | "relay" | "follow";
   postId: string | null;
   commentId: string | null;
   roomId: string | null;
   roomName: string | null;
   postTitle: string | null;
   actorName: string | null;
+  /** Pseudonyme de l'auteur de l'action, pour mener à son profil (nouvel abonné). */
+  actorHandle: string | null;
   /** Décision de modération : le motif complet (ACC09), jamais le nom d'un signalant. */
   body: string | null;
   count: number;
@@ -92,7 +108,7 @@ export interface NotificationView {
 
 export async function listNotifications(q: Query, userId: string, limit = 50): Promise<NotificationView[]> {
   const rows = await q(
-    `SELECT n.*, r.name AS room_name, p.title AS post_title, u.display_name AS actor_name
+    `SELECT n.*, r.name AS room_name, p.title AS post_title, u.display_name AS actor_name, u.handle AS actor_handle
      FROM notifications n
      LEFT JOIN rooms r ON r.id = n.room_id
      LEFT JOIN posts p ON p.id = n.post_id
@@ -110,6 +126,7 @@ export async function listNotifications(q: Query, userId: string, limit = 50): P
     roomName: (n.room_name as string) ?? null,
     postTitle: (n.post_title as string) ?? null,
     actorName: (n.actor_name as string) ?? null,
+    actorHandle: (n.actor_handle as string) ?? null,
     count: Number(n.count),
     updatedAt: new Date(n.updated_at as string).toISOString(),
     read: Boolean(n.read_at),

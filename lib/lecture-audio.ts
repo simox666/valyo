@@ -8,7 +8,7 @@ import type { Query } from "./editorial/types.ts";
 // publication et par type (article ou synthèse) ; si le texte change, il est refait.
 // Garde-fous : longueur plafonnée par écoute, et nombre de caractères plafonné par jour.
 
-export type AudioKind = "article" | "synthese";
+export type AudioKind = "article" | "synthese" | "flash";
 /** Fabrique le son d'un passage (MP3). Injecté : les tests n'appellent aucun service. */
 export type Voice = (text: string, lang: "fr" | "en") => Promise<Buffer>;
 

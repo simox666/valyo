@@ -4,6 +4,7 @@ import Link from "next/link";
 import localFont from "next/font/local";
 import { Header } from "@/components/Header";
 import { IconSprite } from "@/components/Icon";
+import { RadioDock } from "@/components/Radio";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import "./globals.css";
 
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className={`${inter.variable} ${plex.variable} ${martian.variable} min-h-screen bg-paper font-sans text-ink antialiased`}>
         <IconSprite />
+        <RadioDock />
         <a href="#contenu" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-20 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">
           Aller au contenu
         </a>

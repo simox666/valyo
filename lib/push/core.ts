@@ -63,7 +63,7 @@ const BATCH = 100;
 
 type NotificationRow = {
   id: string; user_id: string; kind: string; post_id: string | null; room_id: string | null;
-  actor_name: string | null; room_name: string | null; post_title: string | null;
+  actor_name: string | null; actor_handle: string | null; room_name: string | null; post_title: string | null;
 };
 
 function notificationMessage(n: NotificationRow): PushMessage {
@@ -73,6 +73,7 @@ function notificationMessage(n: NotificationRow): PushMessage {
   switch (n.kind) {
     case "reply": return { ...base, title: `${who} vous a répondu`, body: post, url: `/p/${n.post_id}` };
     case "best_answer": return { ...base, title: "Votre réponse a été retenue", body: `${who} l’a choisie comme meilleure réponse à ${post}.`, url: `/p/${n.post_id}` };
+    case "follow": return { ...base, title: `${who} s’est abonné à vous`, body: "Voir son profil sur Valyo", url: n.actor_handle ? `/m/${n.actor_handle}` : "/notifications" };
     case "relay": return { ...base, title: `${who} a relayé votre publication`, body: post, url: `/p/${n.post_id}` };
     case "mention": return n.room_id
       ? { ...base, title: `${who} vous a mentionné`, body: `Dans le salon ${n.room_name ?? ""}`.trim(), url: `/s/${n.room_id}` }
@@ -93,7 +94,7 @@ export async function claimPending(q: Query): Promise<PushMessage[]> {
   );
   if (claimed.length) {
     const rows = await q<NotificationRow>(
-      `SELECT n.id, n.user_id, n.kind, n.post_id, n.room_id, a.display_name AS actor_name, r.name AS room_name, p.title AS post_title
+      `SELECT n.id, n.user_id, n.kind, n.post_id, n.room_id, a.display_name AS actor_name, a.handle AS actor_handle, r.name AS room_name, p.title AS post_title
        FROM notifications n
        JOIN users u ON u.id = n.user_id AND u.status = 'active'
        LEFT JOIN users a ON a.id = n.actor_id

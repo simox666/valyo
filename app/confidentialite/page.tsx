@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 const EXPLOITANT = "M2S Consulting";
 const CONTACT = "rgpd@valyo.si";
 
-const MAJ = "27 novembre 2026";
+const MAJ = "30 novembre 2026";
 
 export default function PrivacyPage() {
   return (
@@ -63,7 +63,7 @@ export default function PrivacyPage() {
       </p>
       <p>
         Votre navigateur garde aussi, sur votre appareil seulement, quelques réglages de confort : l’apparence choisie (claire ou sombre),
-        le brouillon d’une publication en cours, votre résultat au défi du jour, et la date à laquelle vous avez ouvert chaque thème pour
+        le brouillon d’une publication en cours, votre résultat au défi du jour, les articles déjà écoutés à la radio, et la date à laquelle vous avez ouvert chaque thème pour
         la dernière fois (c’est ce qui colore la case d’un thème quand il a du nouveau). Ces informations ne nous sont pas envoyées et ne
         servent à aucun suivi ; vous les effacez en supprimant les données du site dans votre navigateur.
       </p>

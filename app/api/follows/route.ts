@@ -2,6 +2,7 @@ import { activeContributor } from "@/lib/community-locks.ts";
 import { z } from "zod";
 import { transaction } from "@/lib/db";
 import { fail, json, readJson, requireContributor } from "@/lib/http";
+import { notifyFollow } from "@/lib/social/notifications.ts";
 
 const bodySchema = z.object({
   target: z.enum(["member", "theme"]),
@@ -24,7 +25,8 @@ export async function POST(request: Request) {
     if (!member) return fail("Membre introuvable.", 404);
     if (member.id === userId) return fail("Vous ne pouvez pas vous suivre vous-même.", 400);
     if (follow) {
-      await query(`INSERT INTO member_follows (follower_id, followee_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [userId, member.id]);
+      const added = await query(`INSERT INTO member_follows (follower_id, followee_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING followee_id`, [userId, member.id]);
+      if (added.length > 0) await notifyFollow(query, userId, member.id);
     } else {
       await query(`DELETE FROM member_follows WHERE follower_id = $1 AND followee_id = $2`, [userId, member.id]);
     }

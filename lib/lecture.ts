@@ -43,6 +43,25 @@ export function speechChunks(text: string): string[] {
 }
 
 /** Texte lu pour une synthèse IA : les rubriques sont annoncées comme à l'écran. */
+/** Longueur visée d'un flash radio : une trentaine de secondes de parole. */
+export const FLASH_CHARS = 420;
+
+/**
+ * Le « flash » d'un article pour la radio : la source, le titre, puis l'essentiel (celui de la synthèse
+ * quand elle existe, sinon le début de l'article), coupé à la fin d'une phrase.
+ */
+export function flashSpeech(post: { title: string; sourceName: string; body: string }, essentiel?: string | null): string {
+  const end = (s: string) => (/[.!?…]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+  const flat = (essentiel?.trim() || post.body.split("\n\n———\n\n")[0]).replace(/https?:\/\/\S+/g, " ").replace(/\s+/g, " ").trim();
+  let core = flat;
+  if (flat.length > FLASH_CHARS) {
+    const slice = flat.slice(0, FLASH_CHARS);
+    const stop = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("! "), slice.lastIndexOf("? "));
+    core = stop > FLASH_CHARS * 0.4 ? slice.slice(0, stop + 1) : `${slice.slice(0, slice.lastIndexOf(" "))}…`;
+  }
+  return [end(post.sourceName), end(post.title), core ? end(core) : ""].filter(Boolean).join(" ");
+}
+
 export function synthesisSpeech(content: { essentiel: string; points: string[]; contexte?: string | null; limites?: string | null }): string {
   const end = (s: string) => (/[.!?…]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
   return [

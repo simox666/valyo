@@ -16,6 +16,8 @@ import { PostCard } from "@/components/PostCard";
 import { trendingPosts } from "@/lib/social/trending.ts";
 import { ThemeNav } from "@/components/ThemeNav";
 import { QuickComposer } from "@/components/QuickComposer";
+import { RadioButton } from "@/components/Radio";
+import { flashSpeech } from "@/lib/lecture.ts";
 import { Avatar } from "@/components/Avatar";
 import { getSyntheses } from "@/lib/actus/synthesis.ts";
 import { JsonLd, PUBLISHER, SITE_URL } from "@/components/JsonLd";
@@ -89,6 +91,11 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
 
   const viewer = { signedIn, canReact: Boolean(signedIn && user?.status === "active") };
 
+  // Liste d'écoute de la radio : articles de presse seulement (un texte de membre n'est jamais envoyé au service de voix).
+  const radioTracks = posts.filter((p) => p.sourceName).map((p) => ({
+    id: p.id, title: p.title, source: p.sourceName!,
+    text: flashSpeech({ title: p.title, sourceName: p.sourceName!, body: p.body }, syntheses.get(p.id)?.status === "ready" ? (syntheses.get(p.id) as { content: { essentiel: string } }).content.essentiel : null),
+  }));
   const latestByTheme = new Map(latestRows.map((r) => [r.theme_id, new Date(r.latest).toISOString()]));
   return (
     <div className="wide-page">
@@ -152,7 +159,7 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
         </Link>
       )}
 
-      <nav aria-label="Tri du fil" className="flex items-center gap-1 text-sm">
+      <nav aria-label="Tri du fil" className="flex flex-wrap items-center gap-x-1 gap-y-2 text-sm">
         {(
           [
             ["pour-vous", "Pour vous"],
@@ -163,11 +170,13 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
             key={key}
             aria-current={vue === key ? "page" : undefined}
             href={feedHref({ vue: key, theme: theme?.slug })}
-            className={`rounded-md px-3 py-1.5 ${vue === key ? "bg-white font-semibold text-ink ring-1 ring-line" : "text-soft hover:text-ink"}`}
+            className={`whitespace-nowrap rounded-md px-3 py-1.5 ${vue === key ? "bg-white font-semibold text-ink ring-1 ring-line" : "text-soft hover:text-ink"}`}
           >
             {label}
           </Link>
         ))}
+        {/* La radio : les articles de presse affichés, lus à la suite. */}
+        <RadioButton name={theme ? `Radio ${theme.name}` : "Radio Tout"} tracks={radioTracks} />
       </nav>
 
 
