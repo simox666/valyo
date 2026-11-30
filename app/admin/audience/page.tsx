@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DailyBars } from "@/components/admin/DailyBars";
-import { AUDIENCE_PERIODS, audience, type AudienceRow } from "@/lib/audience.ts";
+import { AUDIENCE_PERIODS, AUDIENCE_WHO, audience, type AudienceRow, type AudienceWho } from "@/lib/audience.ts";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 
@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 const nf = new Intl.NumberFormat("fr-FR");
 const pct = (part: number, total: number) => (total === 0 ? "—" : `${Math.round((part / total) * 100)} %`);
 const frDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+const WHO_LABELS: Record<AudienceWho, string> = { tous: "Tout le monde", visiteurs: "Visiteurs non inscrits", membres: "Membres connectés" };
 const DEVICE_LABELS: Record<string, string> = { mobile: "Téléphone", tablette: "Tablette", ordinateur: "Ordinateur" };
 const PAGE_LABELS: Record<string, string> = {
   "/": "Accueil (le fil)", "/jeux": "Jeux", "/simulateurs": "Simulateurs", "/salons": "Salons", "/connexion": "Connexion", "/recherche": "Recherche",
@@ -66,12 +67,15 @@ const pageName = (r: AudienceRow) =>
     : <>{PAGE_LABELS[r.label] ?? r.label}{PAGE_LABELS[r.label] && <span className="ml-2 font-mono text-xs font-normal text-muted">{r.label}</span>}</>;
 
 // Audience du site, membres et visiteurs non connectés. Réservée aux administrateurs.
-export default async function AudiencePage({ searchParams }: { searchParams: Promise<{ j?: string }> }) {
+export default async function AudiencePage({ searchParams }: { searchParams: Promise<{ j?: string; qui?: string }> }) {
   const user = await getCurrentUser();
   if (!user?.isAdmin) notFound();
-  const asked = Number((await searchParams).j);
+  const params = await searchParams;
+  const asked = Number(params.j);
+  const who: AudienceWho = (AUDIENCE_WHO as readonly string[]).includes(params.qui ?? "") ? (params.qui as AudienceWho) : "tous";
+  const href = (j: number, w: AudienceWho) => `/admin/audience?j=${j}${w === "tous" ? "" : `&qui=${w}`}`;
   const days = (AUDIENCE_PERIODS as readonly number[]).includes(asked) ? asked : 30;
-  const { daily, totals: t, pages, entries, sources, devices } = await audience(db.query, days);
+  const { daily, totals: t, pages, entries, sources, devices } = await audience(db.query, days, new Date(), who);
   const anon = t.visits - t.member_visits;
 
   return (
@@ -84,16 +88,28 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
         </p>
         <nav aria-label="Période" className="mt-3 flex flex-wrap items-center gap-2">
           {AUDIENCE_PERIODS.map((p) => (
-            <Link key={p} href={`/admin/audience?j=${p}`} aria-current={p === days ? "page" : undefined} className={`chip ${p === days ? "border-accent text-accent" : ""}`}>{p} jours</Link>
+            <Link key={p} href={href(p, who)} aria-current={p === days ? "page" : undefined} className={`chip ${p === days ? "border-accent text-accent" : ""}`}>{p} jours</Link>
           ))}
         </nav>
+        <nav aria-label="Qui" className="mt-2 flex flex-wrap items-center gap-2">
+          {AUDIENCE_WHO.map((w) => (
+            <Link key={w} href={href(days, w)} aria-current={w === who ? "page" : undefined} className={`chip ${w === who ? "border-accent text-accent" : ""}`}>{WHO_LABELS[w]}</Link>
+          ))}
+        </nav>
+        {who !== "tous" && (
+          <p className="mt-2 text-sm text-soft">
+            {who === "visiteurs"
+              ? "Tous les chiffres ci-dessous portent sur les visites sans connexion : personnes non inscrites, ou membres qui n’étaient pas connectés ce jour-là."
+              : "Tous les chiffres ci-dessous portent sur les visites de membres connectés."}
+          </p>
+        )}
       </div>
 
       <section aria-label="Vue d’ensemble" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Visites aujourd’hui" value={nf.format(t.today_visits)} note={`${nf.format(t.today_views)} page${t.today_views > 1 ? "s" : ""} vue${t.today_views > 1 ? "s" : ""}`} />
-        <Tile label={`Visites sur ${days} jours`} value={nf.format(t.visits)} note={`${nf.format(anon)} sans connexion, ${nf.format(t.member_visits)} de membres`} delta={t.visits - t.prev_visits} />
+        <Tile label={`Visites sur ${days} jours`} value={nf.format(t.visits)} note={who === "tous" ? `${nf.format(anon)} sans connexion, ${nf.format(t.member_visits)} de membres` : WHO_LABELS[who].toLowerCase()} delta={t.visits - t.prev_visits} />
         <Tile label="Pages vues" value={nf.format(t.views)} note={t.visits ? `${(t.views / t.visits).toFixed(1).replace(".", ",")} par visite en moyenne` : "aucune visite"} delta={t.views - t.prev_views} />
-        <Tile label="Inscriptions" value={nf.format(t.signups)} note={anon ? `${(Math.round((t.signups / anon) * 1000) / 10).toString().replace(".", ",")} pour 100 visites sans connexion` : "sur la période"} />
+        <Tile label="Inscriptions" value={nf.format(t.signups)} note={anon && who !== "membres" ? `${(Math.round((t.signups / anon) * 1000) / 10).toString().replace(".", ",")} pour 100 visites sans connexion` : "sur la période"} />
       </section>
 
       <section className="card p-5" aria-labelledby="jours-titre">
@@ -125,7 +141,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
         <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 text-sm sm:max-w-xl">
           <dt className="text-soft">Visites d’une seule page</dt><dd className="font-semibold">{nf.format(t.single_page)} ({pct(t.single_page, t.visits)})</dd>
           <dt className="text-soft">Visites de deux pages ou plus</dt><dd className="font-semibold">{nf.format(t.visits - t.single_page)} ({pct(t.visits - t.single_page, t.visits)})</dd>
-          <dt className="text-soft">Visites sans connexion</dt><dd className="font-semibold">{nf.format(anon)} ({pct(anon, t.visits)})</dd>
+          {who === "tous" && <><dt className="text-soft">Visites sans connexion</dt><dd className="font-semibold">{nf.format(anon)} ({pct(anon, t.visits)})</dd></>}
           <dt className="text-soft">Visites sur téléphone</dt><dd className="font-semibold">{nf.format(t.mobile)} ({pct(t.mobile, t.visits)})</dd>
         </dl>
       </section>

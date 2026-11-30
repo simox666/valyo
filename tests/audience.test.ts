@@ -62,6 +62,16 @@ test("enregistrement et tableau de bord", async () => {
   assert.deepEqual(a.entries.find((e) => e.label.startsWith("/p/"))?.title, "Un article");
   assert.deepEqual(a.pages[0], { label: "/", visits: 2, views: 2, title: null });
   assert.deepEqual(a.devices.map((d) => d.label).sort(), ["mobile", "ordinateur"]);
+
+  // Filtre « visiteurs non inscrits » : seule la visite sans connexion reste, partout.
+  const v = await audience(q, 7, now, "visiteurs");
+  assert.deepEqual([v.totals.visits, v.totals.views, v.totals.member_visits], [1, 3, 0]);
+  assert.deepEqual(v.daily.at(-1), { day: "2026-11-30", visits: 1, views: 3, members: 0 });
+  assert.deepEqual(v.sources.map((s) => s.label), ["Google"]);
+  assert.deepEqual(v.devices.map((d) => d.label), ["mobile"]);
+  assert.equal(v.pages.find((r) => r.label === "/")!.views, 1);
+  const m = await audience(q, 7, now, "membres");
+  assert.deepEqual([m.totals.visits, m.totals.views, m.pages.length], [1, 1, 1]);
 });
 
 test("l'empreinte change chaque jour et le sel de la veille est détruit", async () => {

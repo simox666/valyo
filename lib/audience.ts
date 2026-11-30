@@ -129,44 +129,54 @@ export type AudienceRow = { label: string; visits: number; views: number; title?
  * Tout le tableau de bord d'audience sur `days` jours (aujourd'hui compris).
  * Une visite = un visiteur un jour donné. Une visite est « de membre » si au moins une de ses pages a été vue connecté.
  */
-export async function audience(q: Query, days: number, now: Date = new Date()) {
+export const AUDIENCE_WHO = ["tous", "visiteurs", "membres"] as const;
+export type AudienceWho = (typeof AUDIENCE_WHO)[number];
+
+/** `who` restreint tout le tableau de bord aux visites sans connexion (« visiteurs ») ou aux visites de membres. */
+export async function audience(q: Query, days: number, now: Date = new Date(), who: AudienceWho = "tous") {
   const today = dayOf(now);
   const visits = `
     WITH v AS (
       SELECT day, visitor, count(*)::int AS views, bool_or(member) AS member, min(id) AS first_id
       FROM page_views WHERE day > $1::date - $2::int AND day <= $1::date GROUP BY day, visitor
-    ), e AS (SELECT v.*, f.path AS entry, f.source, f.device FROM v JOIN page_views f ON f.id = v.first_id)`;
+    ), e AS (SELECT v.*, f.path AS entry, f.source, f.device FROM v JOIN page_views f ON f.id = v.first_id
+            WHERE $3::text = 'tous' OR v.member = ($3::text = 'membres'))`;
   const [daily, [totals], pages, entries, sources, devices] = await Promise.all([
     q<AudienceDay>(
       `${visits}
        SELECT to_char(d.day, 'YYYY-MM-DD') AS day, count(e.visitor)::int AS visits, coalesce(sum(e.views), 0)::int AS views,
               count(e.visitor) FILTER (WHERE e.member)::int AS members
        FROM generate_series($1::date - ($2::int - 1), $1::date, interval '1 day') AS d(day)
-       LEFT JOIN e ON e.day = d.day::date GROUP BY d.day ORDER BY d.day`, [today, days]),
+       LEFT JOIN e ON e.day = d.day::date GROUP BY d.day ORDER BY d.day`, [today, days, who]),
     q<AudienceTotals>(
-      `${visits}
+      `${visits}, prev AS (
+         SELECT * FROM (SELECT count(*) AS views, bool_or(member) AS member FROM page_views
+           WHERE day > $1::date - 2 * $2::int AND day <= $1::date - $2::int GROUP BY day, visitor) x
+         WHERE $3::text = 'tous' OR x.member = ($3::text = 'membres'))
        SELECT count(*)::int AS visits, coalesce(sum(views), 0)::int AS views,
          count(*) FILTER (WHERE member)::int AS member_visits,
          count(*) FILTER (WHERE views = 1)::int AS single_page,
          count(*) FILTER (WHERE device = 'mobile')::int AS mobile,
          count(*) FILTER (WHERE day = $1::date)::int AS today_visits,
          coalesce(sum(views) FILTER (WHERE day = $1::date), 0)::int AS today_views,
-         (SELECT count(DISTINCT (day, visitor))::int FROM page_views WHERE day > $1::date - 2 * $2::int AND day <= $1::date - $2::int) AS prev_visits,
-         (SELECT count(*)::int FROM page_views WHERE day > $1::date - 2 * $2::int AND day <= $1::date - $2::int) AS prev_views,
+         (SELECT count(*)::int FROM prev) AS prev_visits,
+         (SELECT coalesce(sum(views), 0)::int FROM prev) AS prev_views,
          (SELECT count(*)::int FROM users WHERE role IN ('member', 'admin') AND rules_accepted_at IS NOT NULL
             AND (rules_accepted_at AT TIME ZONE 'UTC')::date > $1::date - $2::int) AS signups
-       FROM e`, [today, days]),
+       FROM e`, [today, days, who]),
     q<AudienceRow>(
-      `SELECT pv.path AS label, count(DISTINCT (pv.day, pv.visitor))::int AS visits, count(*)::int AS views, max(p.title) AS title
-       FROM page_views pv LEFT JOIN posts p ON pv.path LIKE '/p/%' AND p.id::text = substr(pv.path, 4) AND p.status = 'published'
-       WHERE pv.day > $1::date - $2::int AND pv.day <= $1::date GROUP BY pv.path ORDER BY views DESC, pv.path LIMIT 20`, [today, days]),
+      `${visits}
+       SELECT pv.path AS label, count(DISTINCT (pv.day, pv.visitor))::int AS visits, count(*)::int AS views, max(p.title) AS title
+       FROM page_views pv JOIN e ON e.day = pv.day AND e.visitor = pv.visitor
+       LEFT JOIN posts p ON pv.path LIKE '/p/%' AND p.id::text = substr(pv.path, 4) AND p.status = 'published'
+       GROUP BY pv.path ORDER BY views DESC, pv.path LIMIT 20`, [today, days, who]),
     q<AudienceRow>(
       `${visits}
        SELECT e.entry AS label, count(*)::int AS visits, sum(e.views)::int AS views, max(p.title) AS title
        FROM e LEFT JOIN posts p ON e.entry LIKE '/p/%' AND p.id::text = substr(e.entry, 4) AND p.status = 'published'
-       GROUP BY e.entry ORDER BY visits DESC, e.entry LIMIT 12`, [today, days]),
-    q<AudienceRow>(`${visits} SELECT source AS label, count(*)::int AS visits, sum(views)::int AS views FROM e GROUP BY source ORDER BY visits DESC, source LIMIT 15`, [today, days]),
-    q<AudienceRow>(`${visits} SELECT device AS label, count(*)::int AS visits, sum(views)::int AS views FROM e GROUP BY device ORDER BY visits DESC`, [today, days]),
+       GROUP BY e.entry ORDER BY visits DESC, e.entry LIMIT 12`, [today, days, who]),
+    q<AudienceRow>(`${visits} SELECT source AS label, count(*)::int AS visits, sum(views)::int AS views FROM e GROUP BY source ORDER BY visits DESC, source LIMIT 15`, [today, days, who]),
+    q<AudienceRow>(`${visits} SELECT device AS label, count(*)::int AS visits, sum(views)::int AS views FROM e GROUP BY device ORDER BY visits DESC`, [today, days, who]),
   ]);
   return { daily, totals, pages, entries, sources, devices };
 }
