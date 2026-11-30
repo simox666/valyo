@@ -86,7 +86,6 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
           {AUDIENCE_PERIODS.map((p) => (
             <Link key={p} href={`/admin/audience?j=${p}`} aria-current={p === days ? "page" : undefined} className={`chip ${p === days ? "border-accent text-accent" : ""}`}>{p} jours</Link>
           ))}
-          <Link href="/admin/indicateurs" className="btn-link ml-2">Statistiques des membres →</Link>
         </nav>
       </div>
 

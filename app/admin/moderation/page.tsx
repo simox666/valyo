@@ -28,13 +28,12 @@ export default async function ModerationPage() {
   const targetByReport = new Map(reportsForTargets.map((r) => [r.id as string, (r.target_user_id as string) ?? null]));
 
   return (
-    <div className="space-y-6">
+    <div className="wide-page max-w-5xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold sm:text-[28px]">Modération</h1>
         <p className="mt-1 text-soft">
           Signalements et contestations. Chaque action est journalisée et notifiée avec son motif ; l’identité du signalant reste confidentielle.
         </p>
-        <p className="mt-1 flex flex-wrap gap-x-4"><Link href="/admin/membres" className="btn-link">Tous les membres →</Link><Link href="/admin/editorial" className="btn-link">Console de l’agent éditorial →</Link></p>
       </div>
 
       <section className="card p-5" aria-labelledby="signalements">

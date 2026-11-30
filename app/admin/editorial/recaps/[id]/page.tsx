@@ -20,7 +20,7 @@ export default async function RecapPreviewPage({ params }: { params: Promise<{ i
   const { recap, items } = data;
 
   return (
-    <div className="space-y-6">
+    <div className="wide-page max-w-5xl space-y-6">
       <Link href="/admin/editorial" className="btn-link">← Console de l’agent</Link>
       <p className="rounded-card border border-amber-300 bg-amber-50 p-3 text-sm">
         Aperçu non publié (état : {recap.state as string}). Aucune publication publique dans le lot 2A.

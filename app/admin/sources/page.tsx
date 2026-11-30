@@ -23,7 +23,7 @@ export default async function SourcesPage() {
           Les sites dont les articles alimentent le fil. Couper une source arrête l’arrivée de ses nouveaux articles, dès le prochain passage
           (au plus une heure). Ceux déjà publiés restent en place : retirez-les par la modération si besoin.
         </p>
-        <p className="mt-1 text-sm text-muted">{sources.length - off} source{sources.length - off > 1 ? "s" : ""} active{sources.length - off > 1 ? "s" : ""}, {off} coupée{off > 1 ? "s" : ""}. <Link href="/admin/indicateurs" className="btn-link">Statistiques →</Link></p>
+        <p className="mt-1 text-sm text-muted">{sources.length - off} source{sources.length - off > 1 ? "s" : ""} active{sources.length - off > 1 ? "s" : ""}, {off} coupée{off > 1 ? "s" : ""}.</p>
       </div>
       <div className="card overflow-x-auto p-5">
         <table className="w-full min-w-[40rem] text-left text-sm">

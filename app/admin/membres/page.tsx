@@ -39,7 +39,6 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
         <p className="mt-1 text-soft">
           Tous les comptes de Valyo, du plus récent au plus ancien. Les comptes supprimés n’y figurent pas, et les adresses e-mail ne sont pas affichées.
         </p>
-        <p className="mt-1"><Link href="/admin/moderation" className="btn-link">Signalements et sanctions →</Link></p>
       </div>
 
       <div className="card space-y-4 p-5">

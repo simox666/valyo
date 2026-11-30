@@ -15,7 +15,7 @@ export default async function AdminFeedbackPage() {
   const items = await listFeedback(db.query);
   const fresh = items.filter((i) => i.status === "nouveau").length;
   return (
-    <div className="wide-page space-y-6">
+    <div className="wide-page max-w-5xl space-y-6">
       <header>
         <h1 className="text-2xl font-bold sm:text-[28px]">Avis des testeurs</h1>
         <p className="mt-1 text-soft">{fresh} nouveau{fresh > 1 ? "x" : ""} · {items.length} au total</p>
