@@ -1,4 +1,5 @@
 import { fail, readJson } from "@/lib/http";
+import { DEFAULT_VOICE, DEFAULT_VOICE_MODEL, FRENCH_DICTION } from "@/lib/lecture-audio.ts";
 import { shortsAuthorized } from "@/lib/shorts/runs.ts";
 
 const MAX_CHARS = 400;
@@ -18,11 +19,11 @@ export async function POST(request: Request) {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: process.env.VALYO_VOIX_MODELE || "gpt-4o-mini-tts",
-      voice: process.env.VALYO_SHORTS_VOIX || process.env.VALYO_VOIX || "marin",
+      model: process.env.VALYO_VOIX_MODELE || DEFAULT_VOICE_MODEL,
+      voice: process.env.VALYO_SHORTS_VOIX || process.env.VALYO_VOIX || DEFAULT_VOICE,
       input: text,
       response_format: "wav",
-      instructions: "Lis ce texte en français, avec un accent francophone naturel, sur le ton vif et souriant d'une chronique courte pour les réseaux sociaux. Rythme soutenu, articulation nette.",
+      instructions: `${FRENCH_DICTION} Ici, c'est une chronique courte pour les réseaux sociaux : un peu plus vif et souriant, rythme soutenu.`,
     }),
     signal: AbortSignal.timeout(60_000),
   });

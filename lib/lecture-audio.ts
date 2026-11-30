@@ -49,16 +49,25 @@ export function requestChunks(text: string, max = REQUEST_CHARS): string[] {
   return chunks;
 }
 
+/** Voix choisie à l'oreille par le porteur le 30 novembre 2026, parmi douze essais (dossier essais-voix). */
+export const DEFAULT_VOICE = "ash";
+export const DEFAULT_VOICE_MODEL = "gpt-4o-mini-tts";
+/** Consigne de diction : sans elle, ces voix conçues pour l'anglais gardent une pointe d'accent. */
+export const FRENCH_DICTION = "Tu présentes le journal d'une radio française et tu es de Paris. Parle un français de France parfaitement naturel, sans aucune trace d'accent anglais ou américain : « r » français, voyelles nasales nettes, liaisons faites. Ton chaleureux et vivant, débit posé, légère pause après chaque phrase. Ne lis jamais comme un robot.";
+
+/** Modèle et voix en service : entrent dans l'empreinte des sons, pour qu'un changement de voix les fasse refaire. */
+export const voiceSignature = () => `${process.env.VALYO_VOIX_MODELE || DEFAULT_VOICE_MODEL}/${process.env.VALYO_VOIX || DEFAULT_VOICE}`;
+
 export function openAiVoice(options: { apiKey: string; model?: string; voice?: string; fetchFn?: typeof fetch }): Voice {
-  const model = options.model || process.env.VALYO_VOIX_MODELE || "gpt-4o-mini-tts";
-  const voice = options.voice || process.env.VALYO_VOIX || "marin";
+  const model = options.model || process.env.VALYO_VOIX_MODELE || DEFAULT_VOICE_MODEL;
+  const voice = options.voice || process.env.VALYO_VOIX || DEFAULT_VOICE;
   const send = options.fetchFn ?? fetch;
   return async (text, lang) => {
     const body: Record<string, unknown> = { model, voice, input: text, response_format: "mp3" };
     // Les voix sont réglées pour l'anglais : on précise la langue et le ton (ignoré par les anciens modèles tts-1).
     if (!model.startsWith("tts-1")) {
       body.instructions = lang === "fr"
-        ? "Lis ce texte en français de France, avec un accent français naturel, sur le ton posé et clair d’un journaliste de radio."
+        ? FRENCH_DICTION
         : "Read this text in clear, natural English, in the calm tone of a radio journalist.";
     }
     const response = await send("https://api.openai.com/v1/audio/speech", {
@@ -94,7 +103,7 @@ export function getOrCreateAudio(q: Query, input: { postId: string; kind: AudioK
 async function produce(q: Query, input: { postId: string; kind: AudioKind; text: string; lang: "fr" | "en" }, voice: Voice | null): Promise<AudioResult> {
   const text = spokenText(input.text);
   if (text.length < 20) return { ok: false, reason: "vide" };
-  const hash = createHash("sha256").update(`${input.lang}\n${text}`).digest("hex");
+  const hash = createHash("sha256").update(`${input.lang}\n${voiceSignature()}\n${text}`).digest("hex");
   const [existing] = await q<{ id: string; text_hash: string; bytes: number }>(`SELECT id, text_hash, bytes FROM post_audio WHERE post_id = $1 AND kind = $2`, [input.postId, input.kind]);
   if (existing && existing.text_hash === hash) {
     try { await stat(lectureFile(existing.id)); return { ok: true, file: lectureFile(existing.id), bytes: existing.bytes, created: false }; } catch { /* fichier perdu : on le refait */ }

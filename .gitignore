@@ -15,3 +15,6 @@ creatures-originaux
 automation/shorts/.venv/
 automation/shorts/out/
 __pycache__/
+
+# Essais de voix à comparer à l'oreille (fichiers locaux)
+essais-voix/

@@ -66,7 +66,7 @@ cp .env.example .env                       # puis ouvre .env et colle la valeur 
 |---|---|---|
 | `VALYO_SHORTS_TOKEN` | Jeton partagé avec l'automate. Le vider coupe tout accès. | — |
 | `VALYO_SHORTS_MODELE` | Modèle qui écrit le script | `claude-haiku-5-5` |
-| `VALYO_SHORTS_VOIX` | Voix OpenAI utilisée pour les Shorts | celle du site (`marin`) |
+| `VALYO_SHORTS_VOIX` | Voix OpenAI utilisée pour les Shorts | celle du site (`ash`) |
 
 ## Limites connues
 
