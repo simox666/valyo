@@ -34,7 +34,7 @@ export default async function ModerationPage() {
         <p className="mt-1 text-soft">
           Signalements et contestations. Chaque action est journalisée et notifiée avec son motif ; l’identité du signalant reste confidentielle.
         </p>
-        <Link href="/admin/editorial" className="btn-link mt-1 inline-block">Console de l’agent éditorial →</Link>
+        <p className="mt-1 flex flex-wrap gap-x-4"><Link href="/admin/membres" className="btn-link">Tous les membres →</Link><Link href="/admin/editorial" className="btn-link">Console de l’agent éditorial →</Link></p>
       </div>
 
       <section className="card p-5" aria-labelledby="signalements">
