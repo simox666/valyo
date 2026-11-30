@@ -27,6 +27,8 @@ const LISTEN = "valyo:lecture"; // même signal que les boutons « Écouter » :
 const HEARD_KEY = "valyo:radio-ecoutes";
 const DOCK_ID = "radio";
 
+const flashUrl = (id: string) => `/api/posts/${id}/lecture?type=flash`;
+
 function readHeard(): string[] {
   try {
     const parsed = JSON.parse(window.localStorage.getItem(HEARD_KEY) ?? "[]");
@@ -96,10 +98,16 @@ export function RadioDock() {
     const el = audio.current ?? new Audio();
     audio.current = el;
     el.preload = "auto";
-    el.onplaying = () => { if (run.current === mine) setState("playing"); };
+    el.onplaying = () => {
+      if (run.current !== mine) return;
+      setState("playing");
+      // Pendant l'écoute, on fait préparer le flash suivant : pas de blanc entre deux articles.
+      const following = next.tracks[at + 1];
+      if (following) void fetch(flashUrl(following.id)).then((r) => r.arrayBuffer()).catch(() => {});
+    };
     el.onended = done;
     el.onerror = speak;
-    el.src = `/api/posts/${track.id}/lecture?type=flash`;
+    el.src = flashUrl(track.id);
     el.play().catch((error: Error) => { if (run.current === mine && error.name === "NotAllowedError") setState("paused"); });
 
     if ("mediaSession" in navigator) {
