@@ -18,6 +18,10 @@ const config: Config = {
         "accent-soft": v("accent-soft"),
         "accent-dark": v("accent-dark"),
         "accent-line": v("accent-line"),
+        // Seconde couleur de catégorie (jeux « Coup d'œil ») : un bleu, l'orange restant l'accent du site.
+        azur: v("azur"),
+        "azur-bg": v("azur-bg"),
+        "azur-soft": v("azur-soft"),
         line: v("line"),
         "line-strong": v("line-strong"),
         hairline: v("hairline"),

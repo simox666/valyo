@@ -15,6 +15,9 @@
   --c-accent-soft: 251 238 230;
   --c-accent-dark: 154 52 18;
   --c-accent-line: 243 217 200;
+  --c-azur: 30 82 140;
+  --c-azur-bg: 30 82 140;
+  --c-azur-soft: 229 238 249;
   --c-line: 222 222 214;
   --c-line-strong: 201 201 192;
   --c-hairline: 236 236 229;
@@ -51,6 +54,9 @@
     --c-accent-soft: 58 35 24;
     --c-accent-dark: 154 52 18;
     --c-accent-line: 92 52 34;
+    --c-azur: 132 180 240;
+    --c-azur-bg: 30 82 140;
+    --c-azur-soft: 26 42 64;
     --c-line: 48 56 68;
     --c-line-strong: 74 84 98;
     --c-hairline: 38 45 55;
@@ -87,6 +93,9 @@
   --c-accent-soft: 58 35 24;
   --c-accent-dark: 154 52 18;
   --c-accent-line: 92 52 34;
+  --c-azur: 132 180 240;
+  --c-azur-bg: 30 82 140;
+  --c-azur-soft: 26 42 64;
   --c-line: 48 56 68;
   --c-line-strong: 74 84 98;
   --c-hairline: 38 45 55;

@@ -4,19 +4,20 @@
 //  - Culture générale : le défi du jour (le même pour tous, une fois par jour), le quiz de la semaine
 //    et le quiz libre (un thème ou tous) ;
 //  - Coup d'œil : les jeux visuels (app/jeux/VisualGames.tsx).
+// Chaque jeu a sa vignette illustrée (app/jeux/Covers.tsx) et chaque famille sa couleur.
 // Tout se joue sans compte : le résultat du défi du jour est alors gardé dans le navigateur.
 // Un membre connecté envoie en fin de partie ses réponses et la graine de la manche à
 // /api/jeux : le serveur rejoue, note et attribue les points du classement.
 
 import Link from "next/link";
-import { Picto, type PictoId } from "@/components/Picto";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { COURBE_ROUND } from "@/lib/jeux/courbes.ts";
 import { ECHELLE_BOARDS, ECHELLE_ITEMS } from "@/lib/jeux/echelle.ts";
 import { weeklyRound, type WeeklyQuestion } from "@/lib/jeux/hebdo.ts";
 import { previousDay, questionRound, ALL_THEMES, DAILY_SIZE, FRISE_EVENTS, FRISE_ROUND, type PlayableQuestion } from "@/lib/jeux/tirage.ts";
 import { PointsNote, scoreMessage, sendScore, type Outcome } from "./shared";
+import { Cover, type CoverId, type Family } from "./Covers";
 import { CourbeGame, EchelleGame, FriseGame } from "./VisualGames";
 
 interface ThemeOption {
@@ -137,54 +138,58 @@ export function GamesClient({ themes, initialTheme, initialSeed, day, dayLabel, 
   if (!mode || round.length === 0) {
     return (
       <div className="space-y-5">
-        <section className="card border-l-4 border-accent p-5 sm:p-6">
-          <CardHead picto="defi" label={`Défi du jour · ${dayLabel}`} title={`${DAILY_SIZE} questions, les mêmes pour tout le monde`} />
-          {today ? (
-            <DailySummary result={today} dayLabel={dayLabel} />
-          ) : (
-            <>
-              <p className="mt-1 text-sm text-soft">Une seule tentative par jour. Comparez votre score avec vos proches, et revenez demain pour le suivant.</p>
-              <button type="button" onClick={() => start({ kind: "defi" })} className="btn-primary mt-3">Relever le défi</button>
-            </>
-          )}
-        </section>
-        <FamilyHead title="Culture générale" text="Des questions, et une explication à chaque réponse." />
-        {weekly && (
-          <section className="card p-5 sm:p-6">
-            <CardHead picto="hebdo" label="Quiz de la semaine" title={`${weekly.questions.length} questions sur l’actualité du fil`} />
-            <p className="mt-2 text-sm text-soft">
-              Tirées des articles publiés sur Valyo ces sept derniers jours ; chaque réponse renvoie à son article. Questions écrites et relues par l’IA.
-            </p>
-            {weekly.played && <p className="mt-2 text-sm font-semibold">Votre score cette semaine : {weekly.played.correct} / {weekly.played.total}</p>}
-            <button type="button" onClick={() => start({ kind: "hebdo" })} className={`mt-3 ${weekly.played ? "btn-secondary" : "btn-primary"}`}>
-              {weekly.played ? "Rejouer pour le plaisir" : "Jouer"}
-            </button>
-          </section>
-        )}
-        <section className="card p-5 sm:p-6">
-          <CardHead picto="quiz" label="Quiz libre" title="Cinq questions, sur le thème de votre choix" />
-          <p className="mt-2 text-sm text-soft">Questions à choix et vrai ou faux, tirés au hasard : différents à chaque partie.</p>
-          <ul className="mt-3 flex flex-wrap gap-2">
-            <li>
-              <button type="button" onClick={() => start({ kind: "quiz", theme: ALL_THEMES })} className="inline-flex min-h-10 items-center rounded-lg bg-ink px-3 text-sm font-semibold text-white transition hover:opacity-90">
-                Tous les thèmes
-              </button>
-            </li>
-            {themes.map((t) => (
-              <li key={t.slug}>
-                <button type="button" onClick={() => start({ kind: "quiz", theme: t.slug })} className="inline-flex min-h-10 items-center rounded-lg bg-white px-3 text-sm font-medium text-ink ring-1 ring-line transition hover:ring-ink">
-                  {t.name}
-                </button>
-              </li>
-            ))}
-          </ul>
+        {/* À la une : le défi du jour, avec sa vignette en aplat. */}
+        <section className="card overflow-hidden sm:flex">
+          <Cover id="defi" tone="solid" className="h-28 sm:h-auto sm:w-56 sm:shrink-0" />
+          <div className="min-w-0 flex-1 p-5 sm:p-6">
+            <p className="label-mono text-accent">À la une · Défi du jour · {dayLabel}</p>
+            <h2 className="mt-1 text-xl font-bold leading-snug">{DAILY_SIZE} questions, les mêmes pour tout le monde</h2>
+            {today ? (
+              <DailySummary result={today} dayLabel={dayLabel} />
+            ) : (
+              <>
+                <p className="mt-1 text-sm text-soft">Une seule tentative par jour. Comparez votre score avec vos proches, et revenez demain pour le suivant.</p>
+                <button type="button" onClick={() => start({ kind: "defi" })} className="btn-primary mt-3">Relever le défi</button>
+              </>
+            )}
+          </div>
         </section>
 
-        <FamilyHead title="Coup d’œil" text="On place, on trace, on glisse : moins de lecture, plus d’intuition." />
-        <div className="grid gap-5 sm:grid-cols-3">
-          <GameCard picto="echelle" label="À l’échelle" title="Sur la règle" text={`${ECHELLE_BOARDS} règles, ${ECHELLE_ITEMS} objets à placer sur chacune, entre le plus petit et le plus grand.`} onStart={() => start({ kind: "echelle" })} />
-          <GameCard picto="courbe" label="Dessine la courbe" title="À main levée" text={`${COURBE_ROUND} évolutions à tracer au doigt, puis la vraie courbe apparaît par-dessus.`} onStart={() => start({ kind: "courbe" })} />
-          <GameCard picto="frise" label="La frise" title="Dans l’ordre" text={`${FRISE_ROUND} séries de ${FRISE_EVENTS} événements à glisser du plus ancien au plus récent.`} onStart={() => start({ kind: "frise" })} />
+        <FamilyHead family="culture" title="Culture générale" text="Des questions, et une explication à chaque réponse." count={weekly ? 2 : 1} />
+        <div className={`grid gap-4 ${weekly ? "sm:grid-cols-2" : ""}`}>
+          {weekly && (
+            <GameTile cover="hebdo" family="culture" label="Quiz de la semaine" title={`${weekly.questions.length} questions sur l’actualité du fil`}
+              text="Tirées des articles publiés sur Valyo ces sept derniers jours ; chaque réponse renvoie à son article. Questions écrites et relues par l’IA.">
+              {weekly.played && <p className="mt-2 text-sm font-semibold">Votre score cette semaine : {weekly.played.correct} / {weekly.played.total}</p>}
+              <button type="button" onClick={() => start({ kind: "hebdo" })} className={`mt-3 self-start ${weekly.played ? "btn-secondary" : "btn-primary"}`}>
+                {weekly.played ? "Rejouer pour le plaisir" : "Jouer"}
+              </button>
+            </GameTile>
+          )}
+          <GameTile cover="quiz" family="culture" wide={!weekly} label="Quiz libre" title="Cinq questions, sur le thème de votre choix"
+            text="Questions à choix et vrai ou faux, tirés au hasard : différents à chaque partie.">
+            <ul className="mt-3 flex flex-wrap gap-2">
+              <li>
+                <button type="button" onClick={() => start({ kind: "quiz", theme: ALL_THEMES })} className="inline-flex min-h-10 items-center rounded-lg bg-ink px-3 text-sm font-semibold text-white transition hover:opacity-90">
+                  Tous les thèmes
+                </button>
+              </li>
+              {themes.map((t) => (
+                <li key={t.slug}>
+                  <button type="button" onClick={() => start({ kind: "quiz", theme: t.slug })} className="inline-flex min-h-10 items-center rounded-lg bg-white px-3 text-sm font-medium text-ink ring-1 ring-line transition hover:ring-ink">
+                    {t.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </GameTile>
+        </div>
+
+        <FamilyHead family="oeil" title="Coup d’œil" text="On place, on trace, on glisse : moins de lecture, plus d’intuition." count={3} />
+        <div className="grid gap-4 sm:grid-cols-3">
+          <PlayTile cover="echelle" label="À l’échelle" title="Sur la règle" text={`${ECHELLE_BOARDS} règles, ${ECHELLE_ITEMS} objets à placer sur chacune, entre le plus petit et le plus grand.`} onStart={() => start({ kind: "echelle" })} />
+          <PlayTile cover="courbe" label="Dessine la courbe" title="À main levée" text={`${COURBE_ROUND} évolutions à tracer au doigt, puis la vraie courbe apparaît par-dessus.`} onStart={() => start({ kind: "courbe" })} />
+          <PlayTile cover="frise" label="La frise" title="Dans l’ordre" text={`${FRISE_ROUND} séries de ${FRISE_EVENTS} événements à glisser du plus ancien au plus récent.`} onStart={() => start({ kind: "frise" })} />
         </div>
       </div>
     );
@@ -283,36 +288,54 @@ export function GamesClient({ themes, initialTheme, initialSeed, day, dayLabel, 
   );
 }
 
-/** En-tête d'une carte de jeu : le pictogramme, puis l'étiquette et le titre. */
-function CardHead({ picto, label, title }: { picto: PictoId; label: string; title: string }) {
+/** Bandeau d'une famille de jeux : pastille de couleur, titre, nombre de jeux, filet à la couleur de la famille. */
+function FamilyHead({ family, title, text, count }: { family: Family; title: string; text: string; count: number }) {
+  const oeil = family === "oeil";
   return (
-    <div className="flex items-center gap-3">
-      <Picto id={picto} />
-      <div className="min-w-0">
-        <p className="label-mono">{label}</p>
-        <h3 className="mt-0.5 text-lg font-bold leading-snug">{title}</h3>
+    <div className={`flex items-center gap-3 border-b-2 pb-3 pt-4 ${oeil ? "border-azur" : "border-accent"}`}>
+      <span aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white ${oeil ? "bg-azur-bg" : "bg-accent"}`}>
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          {oeil
+            ? <><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>
+            : <><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /><path d="M10.8 9.8a2.3 2.3 0 1 1 3.3 2.1c-.7.4-1.1.9-1.1 1.7" /><circle cx="13" cy="16.2" r=".9" className="fill-current stroke-none" /></>}
+        </svg>
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2 className="text-xl font-bold leading-tight">{title}</h2>
+        <p className="mt-0.5 text-sm text-soft">{text}</p>
       </div>
+      <span className={`label-mono hidden shrink-0 sm:block ${oeil ? "text-azur" : "text-accent"}`}>{count} jeu{count > 1 ? "x" : ""}</span>
     </div>
   );
 }
 
-/** Titre d'une famille de jeux. */
-function FamilyHead({ title, text }: { title: string; text: string }) {
+/** Tuile de jeu : la vignette illustrée en tête, puis le nom, l'accroche et ce que la tuile contient (bouton, choix de thème…). */
+function GameTile({ cover, family, label, title, text, wide = false, children }: { cover: CoverId; family: Family; label: string; title: string; text: string; /** Tuile seule sur sa ligne : vignette à gauche sur grand écran. */ wide?: boolean; children: ReactNode }) {
   return (
-    <div className="pt-3">
-      <h2 className="text-xl font-bold">{title}</h2>
-      <p className="mt-0.5 text-sm text-soft">{text}</p>
-    </div>
-  );
-}
-
-function GameCard({ picto, label, title, text, onStart }: { picto: PictoId; label: string; title: string; text: string; onStart: () => void }) {
-  return (
-    <section className="card flex flex-col p-5">
-      <CardHead picto={picto} label={label} title={title} />
-      <p className="mt-2 flex-1 text-sm text-soft">{text}</p>
-      <button type="button" onClick={onStart} className="btn-secondary mt-3 self-start">Jouer</button>
+    <section className={`card flex flex-col overflow-hidden ${wide ? "sm:flex-row" : ""}`}>
+      <Cover id={cover} tone={family} className={wide ? "h-28 sm:h-auto sm:w-56 sm:shrink-0" : "h-28 sm:h-32"} />
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
+        <p className={`label-mono ${family === "oeil" ? "text-azur" : "text-accent"}`}>{label}</p>
+        <h3 className="mt-0.5 text-lg font-bold leading-snug">{title}</h3>
+        <p className="mt-1.5 text-sm text-soft">{text}</p>
+        {children}
+      </div>
     </section>
+  );
+}
+
+/** Tuile entièrement cliquable, pour les jeux qui se lancent d'un seul geste. */
+function PlayTile({ cover, label, title, text, onStart }: { cover: CoverId; label: string; title: string; text: string; onStart: () => void }) {
+  return (
+    <button type="button" onClick={onStart} className="card group flex flex-col overflow-hidden text-left transition hover:ring-azur focus-visible:ring-2 focus-visible:ring-azur">
+      <Cover id={cover} tone="oeil" className="h-28 w-full sm:h-32" />
+      <span className="flex flex-1 flex-col p-4 sm:p-5">
+        <span className="label-mono text-azur">{label}</span>
+        <span className="mt-0.5 font-display text-lg font-bold leading-snug">{title}</span>
+        <span className="mt-1.5 flex-1 text-sm text-soft">{text}</span>
+        <span className="mt-3 text-sm font-semibold text-azur">Jouer <span aria-hidden className="inline-block transition group-hover:translate-x-0.5">→</span></span>
+      </span>
+    </button>
   );
 }
 

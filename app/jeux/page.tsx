@@ -62,8 +62,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
         <p className="label-mono text-accent">Pour s’amuser</p>
         <h1 className="mt-1 text-2xl font-bold sm:text-[28px]">Jeux</h1>
         <p className="mt-1 text-soft">
-          Deux familles : des questions de culture générale, et des jeux où l’on place, trace et glisse.
-          Chaque réponse vient avec son explication.
+          Le défi du jour, puis deux familles : la culture générale, et les jeux où l’on place, trace et glisse.
         </p>
       </header>
       <GamesClient themes={themes} initialTheme={initialTheme} initialSeed={initialSeed} day={day} dayLabel={dayLabel} isMember={Boolean(member)} serverDaily={played} weekly={weekly} />
