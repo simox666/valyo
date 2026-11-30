@@ -3,7 +3,10 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getOwnProfile } from "@/lib/data/members";
 import { followedThemeIds, listActiveThemes } from "@/lib/data/themes";
+import { db } from "@/lib/db";
+import { emailPrefs } from "@/lib/social/email-notices.ts";
 import { DeleteAccount } from "./DeleteAccount";
+import { EmailPrefs } from "./EmailPrefs";
 import { ProfileForm } from "./ProfileForm";
 
 export const metadata: Metadata = { robots: { index: false }, title: "Paramètres" };
@@ -12,7 +15,7 @@ export default async function SettingsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/connexion?next=/parametres");
   if (!user.onboarded) redirect("/bienvenue?next=/parametres");
-  const [profile, themes, themeIds] = await Promise.all([getOwnProfile(user.id), listActiveThemes(), followedThemeIds(user.id)]);
+  const [profile, themes, themeIds, emails] = await Promise.all([getOwnProfile(user.id), listActiveThemes(), followedThemeIds(user.id), emailPrefs(db.query, user.id)]);
 
   return (
     <div className="space-y-8">
@@ -51,6 +54,12 @@ export default async function SettingsPage() {
             bannerImageId: profile?.banner_image_id ?? null,
           }}
         />
+      </section>
+
+      <section className="card space-y-3 p-5" aria-labelledby="emails-titre">
+        <h2 id="emails-titre" className="text-lg font-bold">E-mails de Valyo</h2>
+        <p className="text-sm text-soft">Le lien de connexion vous est toujours envoyé. Pour le reste, vous choisissez :</p>
+        <EmailPrefs initial={emails} />
       </section>
 
       <section className="card border-red-200 p-5" aria-labelledby="suppression-titre">

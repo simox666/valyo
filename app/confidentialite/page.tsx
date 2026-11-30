@@ -84,8 +84,10 @@ export default function PrivacyPage() {
           le transfert est encadré par des clauses contractuelles types.
         </li>
         <li>
-          <strong>Resend</strong> (envoi des e-mails de connexion, États-Unis) : reçoit votre adresse e-mail à chaque lien envoyé, uniquement
-          pour l’acheminer.
+          <strong>Resend</strong> (envoi des e-mails, États-Unis) : reçoit votre adresse e-mail à chaque e-mail envoyé, uniquement
+          pour l’acheminer. Il s’agit du lien de connexion et, si vous ne les avez pas coupés, des avis « un membre vous a écrit » et
+          « un membre s’est abonné à vous ». Ces avis citent le nom du membre, jamais le texte d’un message ; vous les coupez dans vos
+          paramètres ou depuis le lien présent dans chacun d’eux.
         </li>
         <li>
           <strong>Anthropic</strong> (synthèses d’actualités et quiz de la semaine par IA) : ne reçoit <em>aucune</em> donnée de membre — uniquement des articles de

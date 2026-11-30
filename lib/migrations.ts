@@ -1093,4 +1093,32 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE post_audio ADD CONSTRAINT post_audio_kind_check CHECK (kind IN ('article', 'synthese', 'flash'))`,
     ],
   },
+  {
+    id: "041_notifications_par_email",
+    statements: [
+      // E-mails de notification (30 novembre 2026) : message privé reçu, nouvel abonné. Chaque membre peut
+      // les couper (paramètres, ou lien de désabonnement de chaque e-mail, d'où le jeton).
+      `ALTER TABLE users ADD COLUMN email_messages BOOLEAN NOT NULL DEFAULT true`,
+      `ALTER TABLE users ADD COLUMN email_follows BOOLEAN NOT NULL DEFAULT true`,
+      `ALTER TABLE users ADD COLUMN email_unsub_token TEXT`,
+      // File d'envoi, comme pour les push : « pas encore traité » = emailed_at nul. L'existant est marqué traité.
+      `ALTER TABLE notifications ADD COLUMN emailed_at TIMESTAMPTZ`,
+      `UPDATE notifications SET emailed_at = now()`,
+      `CREATE INDEX notifications_to_email ON notifications (created_at) WHERE emailed_at IS NULL AND kind = 'follow'`,
+      `ALTER TABLE direct_messages ADD COLUMN emailed_at TIMESTAMPTZ`,
+      `UPDATE direct_messages SET emailed_at = now()`,
+      `CREATE INDEX direct_messages_to_email ON direct_messages (created_at) WHERE emailed_at IS NULL`,
+    ],
+  },
+  {
+    id: "042_sources_desactivees",
+    statements: [
+      // Sources d'actualités coupées par un administrateur (30 novembre 2026) : plus aucun article importé
+      // de ces sources tant qu'elles figurent ici. L'identifiant est celui de lib/actus/sources.ts.
+      `CREATE TABLE actu_sources_off (
+        source_id TEXT PRIMARY KEY CHECK (char_length(source_id) BETWEEN 1 AND 60),
+        disabled_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+    ],
+  },
 ];

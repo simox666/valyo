@@ -60,3 +60,38 @@ export async function sendShortDelivery(to: string[], short: { day: string; titl
   });
   if (error) throw new Error(`Envoi de l'e-mail impossible : ${error.message}`);
 }
+
+/**
+ * Avis par e-mail : message privé reçu ou nouvel abonné. Jamais le texte d'un message : seulement qui, et le lien.
+ * Chaque e-mail porte son lien de désabonnement (et l'en-tête qui affiche le bouton « Se désabonner » des messageries).
+ */
+export async function sendNotice(notice: { to: string; userId: string; token: string; kind: "messages" | "abonnements"; actorName: string; actorHandle: string | null; count: number }): Promise<void> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) throw new Error("RESEND_API_KEY n'est pas configurée.");
+  const site = (process.env.APP_URL || "https://www.valyo.si").replace(/\/$/, "");
+  const who = notice.actorName;
+  const unsubscribe = `${site}/desabonnement?u=${notice.userId}&t=${encodeURIComponent(notice.token)}&type=${notice.kind}`;
+  const message = notice.kind === "messages";
+  const link = message ? `${site}/messages${notice.actorHandle ? `/${notice.actorHandle}` : ""}` : `${site}${notice.actorHandle ? `/m/${notice.actorHandle}` : "/notifications"}`;
+  const subject = message
+    ? (notice.count > 1 ? `${who} vous a envoyé ${notice.count} messages sur Valyo` : `${who} vous a écrit sur Valyo`)
+    : `${who} s’est abonné à vous sur Valyo`;
+  const text = [
+    "Bonjour,",
+    "",
+    message
+      ? `${who} vous a envoyé ${notice.count > 1 ? `${notice.count} messages privés` : "un message privé"} sur Valyo.`
+      : `${who} s’est abonné à vous sur Valyo : vos publications et vos relais apparaissent désormais dans son fil.`,
+    "",
+    `${message ? "Lire et répondre" : "Voir son profil"} : ${link}`,
+    "",
+    "—",
+    `Vous recevez cet e-mail parce que vous êtes membre de Valyo. Pour ne plus recevoir ${message ? "les avis de messages privés" : "les avis de nouveaux abonnés"} : ${unsubscribe}`,
+    `Tous vos réglages : ${site}/parametres#emails-titre`,
+  ].join("\n");
+  const { error } = await new Resend(apiKey).emails.send({
+    from: FROM, to: notice.to, subject, text,
+    headers: { "List-Unsubscribe": `<${site}/api/desabonnement?u=${notice.userId}&t=${encodeURIComponent(notice.token)}&type=${notice.kind}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+  });
+  if (error) throw new Error(`Envoi de l'e-mail impossible : ${error.message}`);
+}

@@ -1,6 +1,8 @@
 import "server-only";
 import webpush from "web-push";
 import { db } from "../db";
+import { sendNotice } from "../email.ts";
+import { claimEmailNotices } from "../social/email-notices.ts";
 import { claimPending, removeSubscription, subscriptionsOf, type PushMessage } from "./core.ts";
 
 // Envoi réseau des notifications push. Les clés VAPID identifient ce serveur auprès des
@@ -67,6 +69,16 @@ export async function flushPushes(): Promise<number> {
   return messages.length;
 }
 
+/** Un passage des avis par e-mail (message privé reçu, nouvel abonné). Sans clé Resend, rien n'est réservé. */
+export async function flushEmailNotices(): Promise<number> {
+  if (!process.env.RESEND_API_KEY) return 0;
+  const notices = await db.transaction((q) => claimEmailNotices(q));
+  for (const notice of notices) {
+    try { await sendNotice(notice); } catch (error) { console.error("[e-mails] avis non envoyé :", (error as Error).message); }
+  }
+  return notices.length;
+}
+
 const INTERVAL_MS = 8000;
 
 /** Boucle d'envoi du serveur web, lancée une fois au démarrage (instrumentation.ts). */
@@ -76,7 +88,8 @@ export function startPushLoop(): void {
   globalThis.__valyoPushLoop = setInterval(async () => {
     if (busy) return;
     busy = true;
-    try { await flushPushes(); } catch (error) { console.error("[push] passage en échec :", (error as Error).message); } finally { busy = false; }
+    try { await flushPushes(); } catch (error) { console.error("[push] passage en échec :", (error as Error).message); }
+    try { await flushEmailNotices(); } catch (error) { console.error("[e-mails] passage en échec :", (error as Error).message); } finally { busy = false; }
   }, INTERVAL_MS);
   globalThis.__valyoPushLoop.unref?.();
 }

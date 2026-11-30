@@ -4,6 +4,7 @@ import type { Db } from "../editorial/types.ts";
 import { normalizeUrl } from "../urls.ts";
 import { fullArticle, isPaywalled, ogImage } from "./page.ts";
 import { ACTU_SOURCES, MAX_PER_RUN, classify, isPromotional, type ActuSource } from "./sources.ts";
+import { disabledSourceIds } from "./source-state.ts";
 import { autoSynthesize, type AutoSynthesisInput, type Summarizer } from "./synthesis.ts";
 
 // Importation des actus réelles. Chaque nouvelle devient une publication de « Valyo Actus » :
@@ -58,7 +59,9 @@ export async function importActus(deps: { db: Db; transport: Transport; now?: Da
 
   // Collecte réseau d'abord, hors transaction.
   const batches: { source: ActuSource; items: FeedItem[] }[] = [];
-  for (const source of deps.sources ?? ACTU_SOURCES) {
+  // Les sources coupées dans l'administration ne sont même pas interrogées.
+  const off = await disabledSourceIds(db.query);
+  for (const source of (deps.sources ?? ACTU_SOURCES).filter((x) => !off.has(x.id))) {
     try {
       const items = parseFeed((await transport.get(source.url, "feed")).body)
         .filter((i) => i.title && i.link && i.publishedAt && now.getTime() - i.publishedAt.getTime() < FRESH_DAYS * 86400000)
