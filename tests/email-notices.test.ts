@@ -12,7 +12,7 @@ async function setup() {
   const [ana, ben, cleo] = [await user("ana"), await user("ben"), await user("cleo")];
   const [a, b] = [ana, ben].sort();
   const [{ id: conv }] = await db.query<{ id: string }>(`INSERT INTO conversations (user_a, user_b) VALUES ($1, $2) RETURNING id`, [a, b]);
-  const message = (from: string, minutesAgo: number) => db.query(`INSERT INTO direct_messages (conversation_id, sender_id, body, created_at) VALUES ($1, $2, 'texte privé', now() - ($3::int * interval '1 minute'))`, [conv, from, minutesAgo]);
+  const message = (from: string, minutesAgo: number) => db.query(`INSERT INTO direct_messages (conversation_id, sender_id, body, created_at) VALUES ($1, $2, 'texte privé', now() - ($3::float * interval '1 minute'))`, [conv, from, minutesAgo]);
   return { db, ana, ben, cleo, conv, message };
 }
 
@@ -47,7 +47,7 @@ test("message privé : après le délai, une fois par correspondant, jamais si d
 
   // Ana ouvre la conversation, puis Ben récrit : un nouvel avis est légitime.
   await db.query(`INSERT INTO conversation_reads (conversation_id, user_id, last_read_at) VALUES ($1, $2, now() - interval '${MESSAGE_DELAY_MINUTES + 1} minutes' + interval '10 seconds')`, [conv, ana]);
-  await message(ben, MESSAGE_DELAY_MINUTES);
+  await message(ben, MESSAGE_DELAY_MINUTES + 0.1); // juste au-delà du délai, donc après la lecture d'Ana
   assert.equal((await claimEmailNotices(db.query)).length, 1);
 
   // Un message lu avant le délai ne déclenche rien.

@@ -11,6 +11,7 @@ import { ShareButton } from "./ShareButton";
 import { CardActions } from "./DevelopPanel";
 import { PostGallery } from "./PostGallery";
 import { Icon } from "./Icon";
+import { MuteSourceButton } from "./MuteSourceButton";
 import { RelayButton } from "./RelayButton";
 import { ThemeTile } from "./ThemeTile";
 import { naturalVoiceEnabled } from "@/lib/lecture-audio.ts";
@@ -105,6 +106,7 @@ export function PostCard({
         {person && theme && (
           <Link href={`/theme/${theme.slug}`} title={theme.name} className="shrink-0"><ThemeTile slug={theme.slug} name={theme.name} size="sm" /></Link>
         )}
+        {!person && !isRecap && post.sourceName && viewer?.signedIn && <MuteSourceButton source={post.sourceName} />}
       </header>
 
       <h2 className="mt-3 font-display text-[19px] font-semibold leading-snug sm:text-[23px] sm:leading-tight">

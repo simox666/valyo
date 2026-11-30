@@ -1121,4 +1121,16 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    id: "043_sources_masquees_par_membre",
+    statements: [
+      // Chaque membre peut masquer une source d'actualités de son propre fil (30 novembre 2026).
+      `CREATE TABLE user_muted_sources (
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        source_name TEXT NOT NULL CHECK (char_length(source_name) BETWEEN 1 AND 120),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, source_name)
+      )`,
+    ],
+  },
 ];

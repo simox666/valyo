@@ -134,6 +134,12 @@ export async function listFeed(opts: FeedOptions): Promise<{ posts: Post[]; hasM
     params.push(opts.viewerId);
     where.push(`NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = $${params.length} AND ub.blocked_id = p.author_id)`);
   }
+  // Sources masquées par le lecteur : hors de son fil et de ses pages de thème. Sa liste « À creuser » et le
+  // profil d'un auteur ne sont pas filtrés (il a choisi d'y aller ou de garder l'article).
+  if (opts.viewerId && !opts.diggerId && !opts.authorId) {
+    params.push(opts.viewerId);
+    where.push(`(p.source_name IS NULL OR NOT EXISTS (SELECT 1 FROM user_muted_sources ms WHERE ms.user_id = $${params.length} AND ms.source_name = p.source_name))`);
+  }
   if (opts.themeId) {
     params.push(opts.themeId);
     where.push(`EXISTS (SELECT 1 FROM post_themes ptf WHERE ptf.post_id = p.id AND ptf.theme_id = $${params.length})`);

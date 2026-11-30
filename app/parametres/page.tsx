@@ -7,6 +7,8 @@ import { db } from "@/lib/db";
 import { emailPrefs } from "@/lib/social/email-notices.ts";
 import { DeleteAccount } from "./DeleteAccount";
 import { EmailPrefs } from "./EmailPrefs";
+import { SourcePrefs } from "./SourcePrefs";
+import { knownSources, mutedSources } from "@/lib/social/muted-sources.ts";
 import { ProfileForm } from "./ProfileForm";
 
 export const metadata: Metadata = { robots: { index: false }, title: "Paramètres" };
@@ -15,7 +17,7 @@ export default async function SettingsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/connexion?next=/parametres");
   if (!user.onboarded) redirect("/bienvenue?next=/parametres");
-  const [profile, themes, themeIds, emails] = await Promise.all([getOwnProfile(user.id), listActiveThemes(), followedThemeIds(user.id), emailPrefs(db.query, user.id)]);
+  const [profile, themes, themeIds, emails, sources, muted] = await Promise.all([getOwnProfile(user.id), listActiveThemes(), followedThemeIds(user.id), emailPrefs(db.query, user.id), knownSources(db.query), mutedSources(db.query, user.id)]);
 
   return (
     <div className="space-y-8">
@@ -54,6 +56,12 @@ export default async function SettingsPage() {
             bannerImageId: profile?.banner_image_id ?? null,
           }}
         />
+      </section>
+
+      <section className="card space-y-3 p-5" aria-labelledby="sources-titre">
+        <h2 id="sources-titre" className="text-lg font-bold">Sources d’actualités</h2>
+        <p className="text-sm text-soft">Décochez une source pour ne plus voir ses articles dans votre fil ni les entendre à la radio. Ce réglage ne vaut que pour vous.</p>
+        <SourcePrefs sources={[...new Set([...sources, ...muted])].sort((a, b) => a.localeCompare(b, "fr"))} initialMuted={muted} />
       </section>
 
       <section className="card space-y-3 p-5" aria-labelledby="emails-titre">
