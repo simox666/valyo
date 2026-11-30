@@ -1133,4 +1133,26 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    id: "044_mesure_audience",
+    statements: [
+      // Mesure d'audience maison, sans cookie (30 novembre 2026). Une ligne par page vue.
+      // `visitor` est une empreinte du jour : sha256(sel du jour + adresse IP + navigateur), tronquée.
+      // Le sel est effacé dès le lendemain : l'empreinte ne peut alors plus être recalculée ni reliée
+      // à une adresse, et un même visiteur a une empreinte différente chaque jour. Ni l'adresse IP
+      // ni le navigateur ne sont enregistrés.
+      `CREATE TABLE visit_salts (day DATE PRIMARY KEY, salt TEXT NOT NULL)`,
+      `CREATE TABLE page_views (
+        id BIGSERIAL PRIMARY KEY,
+        day DATE NOT NULL,
+        at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        visitor TEXT NOT NULL,
+        path TEXT NOT NULL CHECK (char_length(path) BETWEEN 1 AND 200),
+        source TEXT NOT NULL DEFAULT '' CHECK (char_length(source) <= 80),
+        device TEXT NOT NULL CHECK (device IN ('mobile', 'tablette', 'ordinateur')),
+        member BOOLEAN NOT NULL DEFAULT false
+      )`,
+      `CREATE INDEX page_views_day ON page_views (day, visitor, id)`,
+    ],
+  },
 ];

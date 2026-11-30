@@ -57,9 +57,18 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        Et c’est tout : pas d’outil d’analyse d’audience, pas de traceur publicitaire, pas de script tiers, et l’application n’enregistre pas vos
+        Et c’est tout : pas de traceur publicitaire, pas de script tiers, et l’application n’enregistre pas vos
         adresses IP. Les photos sont ré-encodées à l’envoi, ce qui supprime leurs métadonnées (position GPS comprise). Le seul cookie est le
         cookie de session, strictement nécessaire pour rester connecté (60 jours).
+      </p>
+      <p>
+        <strong>Mesure d’audience.</strong> Pour savoir combien de visites reçoit Valyo et quelles pages sont lues, nous comptons nous-mêmes
+        les pages vues, sans cookie et sans service extérieur. Pour chaque page vue, nous gardons : la page (les profils, salons et
+        conversations ne sont pas distingués), le site d’où vous arrivez (son nom seulement), le type d’appareil (téléphone, tablette ou
+        ordinateur) et si vous étiez connecté, sans savoir qui. Pour compter les visites, votre adresse IP et votre navigateur servent à
+        calculer une empreinte anonyme qui change chaque jour ; ni l’un ni l’autre n’est enregistré, et la clé du calcul est détruite le
+        lendemain, ce qui rend l’empreinte impossible à relier à vous. Ces chiffres sont gardés 13 mois. Si votre navigateur demande à ne
+        pas être suivi (« Do Not Track » ou « Global Privacy Control »), rien n’est compté.
       </p>
       <p>
         Votre navigateur garde aussi, sur votre appareil seulement, quelques réglages de confort : l’apparence choisie (claire ou sombre),
