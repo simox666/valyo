@@ -1,3 +1,4 @@
+import { JoinCard } from "@/components/JoinCard";
 import type { Metadata } from "next";
 import { ListenButton } from "@/components/ListenButton";
 import { naturalVoiceEnabled } from "@/lib/lecture-audio.ts";
@@ -257,6 +258,8 @@ export default async function PostPage({ params }: { params: Params }) {
           </span>
         </div>
       </article>
+
+      {!user && post.status === "published" && <JoinCard next={`/p/${post.id}`} />}
 
       <section id="commentaires" aria-labelledby="commentaires-titre">
         <h2 id="commentaires-titre" className="mb-3 text-lg font-bold">

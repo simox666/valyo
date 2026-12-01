@@ -16,7 +16,7 @@ import { COURBE_ROUND } from "@/lib/jeux/courbes.ts";
 import { ECHELLE_BOARDS, ECHELLE_ITEMS } from "@/lib/jeux/echelle.ts";
 import { weeklyRound, type WeeklyQuestion } from "@/lib/jeux/hebdo.ts";
 import { previousDay, questionRound, ALL_THEMES, DAILY_SIZE, FRISE_EVENTS, FRISE_ROUND, type PlayableQuestion } from "@/lib/jeux/tirage.ts";
-import { PointsNote, scoreMessage, sendScore, type Outcome } from "./shared";
+import { PointsNote, ShareScore, scoreMessage, sendScore, type Outcome } from "./shared";
 import { Cover, type CoverId, type Family } from "./Covers";
 import { CourbeGame, EchelleGame, FriseGame } from "./VisualGames";
 
@@ -215,9 +215,10 @@ export function GamesClient({ themes, initialTheme, initialSeed, day, dayLabel, 
             <p className="mt-2 text-soft">{scoreMessage(score, round.length)}</p>
           </>
         )}
-        <PointsNote outcome={outcome} isMember={isMember} />
+        <PointsNote outcome={outcome} isMember={isMember} daily={mode.kind === "defi"} />
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           {mode.kind !== "defi" && <button type="button" onClick={() => start(mode)} className="btn-primary">Rejouer</button>}
+          {mode.kind !== "defi" && <ShareScore game={title} score={score} total={round.length} />}
           <button type="button" onClick={() => start(null)} className="btn-secondary">{mode.kind === "defi" ? "Voir les autres jeux" : "Changer de jeu"}</button>
           {mode.kind === "quiz" && !anyTheme && <Link href={`/theme/${mode.theme}`} className="btn-secondary">Voir le thème</Link>}
         </div>
