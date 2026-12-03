@@ -16,9 +16,9 @@ export async function GET(request: Request) {
   const key = new URL(request.url).searchParams.get("c") ?? "";
   const text = radioLine(key, await listActiveThemes());
   if (!text) return new Response("Introuvable", { status: 404 });
+  let file = await getOrCreateLine(text, null); // déjà fabriquée : servie sans compter
   const apiKey = process.env.OPENAI_API_KEY;
-  const voice = apiKey && perIp.allow(clientIp(request)) ? openAiVoice({ apiKey }) : null;
-  const file = await getOrCreateLine(text, voice);
+  if (!file && apiKey && perIp.allow(clientIp(request))) file = await getOrCreateLine(text, openAiVoice({ apiKey }));
   if (!file) return new Response("Voix naturelle indisponible", { status: 404 });
   return audioResponse(request, file, 86_400);
 }

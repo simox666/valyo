@@ -104,13 +104,20 @@ export function RadioDock() {
         if (!("speechSynthesis" in window)) return then();
         setDeviceVoice(true); setState("playing");
         const parts = speechChunks(text);
+        // Sur iPhone, la voix de l'appareil peut rester muette si elle n'est pas lancée par un toucher :
+        // sans début de parole après quelques secondes, on passe à la suite plutôt que de rester bloqué.
+        let started = false;
+        let over = false;
+        const end = () => { if (!over) { over = true; then(); } };
+        setTimeout(() => { if (!started && run.current === mine) { window.speechSynthesis.cancel(); end(); } }, 4000);
         const say = (k: number) => {
-          if (run.current !== mine) return;
-          if (k >= parts.length) return then();
+          if (run.current !== mine || over) return;
+          if (k >= parts.length) return end();
           const u = new SpeechSynthesisUtterance(parts[k]);
           u.lang = "fr-FR";
+          u.onstart = () => { started = true; };
           u.onend = () => say(k + 1);
-          u.onerror = () => then();
+          u.onerror = () => end();
           window.speechSynthesis.speak(u);
         };
         say(0);

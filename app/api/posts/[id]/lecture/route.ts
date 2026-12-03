@@ -6,9 +6,9 @@ import { clientIp, createIpLimiter } from "@/lib/ip-limit.ts";
 import { getOrCreateAudio, openAiVoice, type AudioKind } from "@/lib/lecture-audio.ts";
 import { flashSpeech, guessLang, synthesisSpeech } from "@/lib/lecture.ts";
 
-// Fabriquer un son coûte quelques centimes : au plus 20 fabrications par heure et par adresse IP
+// Fabriquer un son coûte quelques centimes : au plus 60 fabrications par heure et par adresse IP
 // (les sons déjà fabriqués ne sont pas comptés), en plus du plafond quotidien global.
-const perIp = createIpLimiter(20, 60 * 60 * 1000);
+const perIp = createIpLimiter(60, 60 * 60 * 1000);
 
 /**
  * Lecture audio d'une publication publique (`?type=article`, `?type=synthese` ou `?type=flash` pour la radio), avec une voix naturelle.
@@ -44,11 +44,16 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     lang = guessLang(text);
   }
 
+  // Un son déjà fabriqué est servi sans rien compter : la limite par adresse ne porte que sur les fabrications
+  // (un téléphone demande le même son en plusieurs morceaux, et la radio prépare l'article suivant).
+  const input = { postId: id, kind, text, lang };
+  let result = await getOrCreateAudio(db.query, input, null);
+  let allowed = true;
   const apiKey = process.env.OPENAI_API_KEY;
-  const allowed = perIp.allow(clientIp(request));
-  const voice = apiKey && allowed ? openAiVoice({ apiKey }) : null;
-  const result = await getOrCreateAudio(db.query, { postId: id, kind, text, lang }, voice);
+  if (!result.ok && result.reason === "service" && apiKey) {
+    allowed = perIp.allow(clientIp(request));
+    if (allowed) result = await getOrCreateAudio(db.query, input, openAiVoice({ apiKey }));
+  }
   if (!result.ok) return new Response("Voix naturelle indisponible", { status: result.reason === "quota" || !allowed ? 429 : 404 });
-
   return audioResponse(request, result.file);
 }
