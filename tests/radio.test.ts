@@ -1,19 +1,24 @@
-// Radio : le « flash » d'un article — la source, le titre, l'essentiel, coupé proprement.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FLASH_CHARS, flashSpeech } from "../lib/lecture.ts";
+import { introLine, linkLine, outroLine, radioLine } from "../lib/radio.ts";
 
-test("flash : source, titre puis essentiel de la synthèse ; sinon le début de l'article", () => {
-  const post = { title: "Une sonde photographie un astéroïde", sourceName: "NASA", body: "Début de l'article https://exemple.org/x suite du texte.\n\n———\n\nMention de licence à ne pas lire." };
-  assert.equal(flashSpeech(post, "La sonde a envoyé ses premières images."), "NASA. Une sonde photographie un astéroïde. La sonde a envoyé ses premières images.");
-  const sans = flashSpeech(post, null);
-  assert.ok(sans.startsWith("NASA. Une sonde photographie un astéroïde. Début de l'article"));
-  assert.ok(!sans.includes("http") && !sans.includes("licence"), "ni adresse web ni mention de bas d'article");
+const themes = [{ slug: "espace", name: "Espace" }, { slug: "ia", name: "Intelligence artificielle" }];
+
+test("radio : l'annonce nomme la station, et le serveur retrouve chaque phrase par sa clé", () => {
+  const intro = introLine(themes[0], false);
+  assert.match(intro.text, /^Bonjour, vous écoutez Radio Espace, sur Valyo\./);
+  assert.match(introLine(null, true).text, /^Bonsoir, vous écoutez Radio Tout, sur Valyo\./);
+  const lines = [intro, introLine(null, true), outroLine(themes[1]), outroLine(null), ...[1, 2, 3, 4, 5, 6, 7].flatMap((i) => [linkLine(i, null), linkLine(i, themes[1])])];
+  for (const line of lines) assert.equal(radioLine(line.key, themes), line.text, line.key);
 });
 
-test("flash : un texte long est coupé à la fin d'une phrase, un titre ponctué n'est pas doublé", () => {
-  const long = Array(40).fill("Voici une phrase de remplissage assez banale.").join(" ");
-  const flash = flashSpeech({ title: "Vraiment ?", sourceName: "Source", body: long }, null);
-  assert.ok(flash.startsWith("Source. Vraiment ? Voici"));
-  assert.ok(flash.length < FLASH_CHARS + 40 && flash.endsWith("banale."));
+test("radio : la rubrique est annoncée quand elle change, et deux liaisons de suite diffèrent", () => {
+  assert.match(linkLine(3, themes[1]).text, /rubrique Intelligence artificielle/);
+  assert.notEqual(linkLine(1, null).text, linkLine(2, null).text);
+});
+
+test("radio : une clé inconnue ou un thème inexistant ne donne aucune phrase", () => {
+  for (const key of ["", "intro-inconnu-jour", "fin-inconnu", "rubrique-tout-0", "rubrique-espace-9", "suite-9", "intro-espace-nuit", "n'importe quoi"]) {
+    assert.equal(radioLine(key, themes), null, key);
+  }
 });

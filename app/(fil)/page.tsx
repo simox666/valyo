@@ -94,6 +94,7 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
   // Liste d'écoute de la radio : articles de presse seulement (un texte de membre n'est jamais envoyé au service de voix).
   const radioTracks = posts.filter((p) => p.sourceName).map((p) => ({
     id: p.id, title: p.title, source: p.sourceName!,
+    theme: p.themes[0] ? { slug: p.themes[0].slug, name: p.themes[0].name } : null,
     text: flashSpeech({ title: p.title, sourceName: p.sourceName!, body: p.body }, syntheses.get(p.id)?.status === "ready" ? (syntheses.get(p.id) as { content: { essentiel: string } }).content.essentiel : null),
   }));
   const latestByTheme = new Map(latestRows.map((r) => [r.theme_id, new Date(r.latest).toISOString()]));
@@ -176,7 +177,7 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
           </Link>
         ))}
         {/* La radio : les articles de presse affichés, lus à la suite. */}
-        <RadioButton name={theme ? `Radio ${theme.name}` : "Radio Tout"} tracks={radioTracks} />
+        <RadioButton name={theme ? `Radio ${theme.name}` : "Radio Tout"} theme={theme ? { slug: theme.slug, name: theme.name } : null} tracks={radioTracks} />
       </nav>
 
 

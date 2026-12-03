@@ -154,3 +154,34 @@ export async function sweepLecture(q: Query, minAgeMs = 10 * 60 * 1000): Promise
   }
   return removed;
 }
+
+/**
+ * Son d'une phrase fixe de la radio (annonce, liaison, mot de fin) : fabriqué une fois, gardé sur le
+ * volume sous un nom tiré du texte et de la voix. Hors plafond quotidien : ces phrases sont courtes et
+ * en nombre limité. Renvoie le chemin du fichier, ou null si la voix naturelle n'est pas disponible.
+ */
+const linesInFlight = new Map<string, Promise<string | null>>();
+export function getOrCreateLine(text: string, voice: Voice | null): Promise<string | null> {
+  const name = `radio-${createHash("sha256").update(`${voiceSignature()}\n${text}`).digest("hex").slice(0, 32)}`;
+  const file = path.join(lectureDir(), name);
+  const running = linesInFlight.get(name);
+  if (running) return running;
+  const work = (async () => {
+    try { await stat(file); return file; } catch { /* pas encore fabriqué */ }
+    if (!voice) return null;
+    try {
+      const audio = await voice(text, "fr");
+      if (audio.length < 200) return null;
+      await mkdir(lectureDir(), { recursive: true });
+      const tmp = `${file}.${randomUUID()}.tmp`;
+      await writeFile(tmp, audio);
+      await rename(tmp, file);
+      return file;
+    } catch (error) {
+      console.error("[radio] phrase en échec :", (error as Error).message);
+      return null;
+    }
+  })().finally(() => linesInFlight.delete(name));
+  linesInFlight.set(name, work);
+  return work;
+}

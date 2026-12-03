@@ -1,0 +1,24 @@
+import { audioResponse } from "@/lib/audio-response.ts";
+import { clientIp, createIpLimiter } from "@/lib/ip-limit.ts";
+import { getOrCreateLine, openAiVoice } from "@/lib/lecture-audio.ts";
+import { radioLine } from "@/lib/radio.ts";
+import { listActiveThemes } from "@/lib/data/themes";
+
+// Les phrases sont fixes et peu nombreuses ; la limite ne vise que la fabrication (les sons déjà faits sont servis sans compter).
+const perIp = createIpLimiter(40, 60 * 60 * 1000);
+
+/**
+ * Une phrase de l'habillage de la radio (`?c=<clé>` : annonce, liaison ou mot de fin), dite par la voix
+ * naturelle. Le texte est retrouvé ici à partir de la clé, jamais fourni par le navigateur.
+ * 404 si la voix naturelle manque : le lecteur dit alors la phrase avec la voix de l'appareil.
+ */
+export async function GET(request: Request) {
+  const key = new URL(request.url).searchParams.get("c") ?? "";
+  const text = radioLine(key, await listActiveThemes());
+  if (!text) return new Response("Introuvable", { status: 404 });
+  const apiKey = process.env.OPENAI_API_KEY;
+  const voice = apiKey && perIp.allow(clientIp(request)) ? openAiVoice({ apiKey }) : null;
+  const file = await getOrCreateLine(text, voice);
+  if (!file) return new Response("Voix naturelle indisponible", { status: 404 });
+  return audioResponse(request, file, 86_400);
+}

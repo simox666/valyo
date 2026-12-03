@@ -1,7 +1,8 @@
 "use client";
 
 // La radio de Valyo : les articles du fil lus à la suite, un « flash » d'une trentaine de secondes
-// chacun (la source, le titre, l'essentiel). « Radio Tout » ou « Radio <thème> » selon le filtre du fil.
+// chacun (la source, le titre, l'essentiel), habillés comme une antenne : annonce de la station à
+// l'ouverture, phrase de liaison entre deux articles, mot de fin (lib/radio.ts). « Radio Tout » ou « Radio <thème> » selon le filtre du fil.
 //
 // Deux composants : RadioButton, dans le fil, envoie sa liste d'écoute ; RadioDock, posé une fois dans
 // la mise en page, joue et reste en place quand on change de page. Voix naturelle du serveur ; si elle
@@ -11,6 +12,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { speechChunks } from "@/lib/lecture.ts";
+import { introLine, linkLine, outroLine, type RadioLine, type RadioTheme } from "@/lib/radio.ts";
 
 export interface RadioTrack {
   id: string;
@@ -18,9 +20,12 @@ export interface RadioTrack {
   source: string;
   /** Ce que lit la voix de l'appareil si la voix naturelle manque. */
   text: string;
+  /** Rubrique de l'article : annoncée quand elle change, sur la radio tous thèmes. */
+  theme: RadioTheme | null;
 }
 
-interface Station { name: string; tracks: RadioTrack[] }
+/** `theme` : le thème de la station, ou null pour la radio tous thèmes. */
+interface Station { name: string; theme: RadioTheme | null; tracks: RadioTrack[] }
 
 const START = "valyo:radio";
 const LISTEN = "valyo:lecture"; // même signal que les boutons « Écouter » : un seul son à la fois
@@ -28,6 +33,7 @@ const HEARD_KEY = "valyo:radio-ecoutes";
 const DOCK_ID = "radio";
 
 const flashUrl = (id: string) => `/api/posts/${id}/lecture?type=flash`;
+const lineUrl = (key: string) => `/api/radio/voix?c=${encodeURIComponent(key)}`;
 
 function readHeard(): string[] {
   try {
@@ -43,10 +49,10 @@ const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke
 const Antenna = () => <svg {...ICON}><circle cx="12" cy="12" r="2" /><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2" /></svg>;
 
 /** Dans le fil : lance la radio sur les articles affichés. */
-export function RadioButton({ name, tracks }: Station) {
+export function RadioButton({ name, theme, tracks }: Station) {
   if (tracks.length === 0) return null;
   return (
-    <button type="button" onClick={() => window.dispatchEvent(new CustomEvent<Station>(START, { detail: { name, tracks } }))}
+    <button type="button" onClick={() => window.dispatchEvent(new CustomEvent<Station>(START, { detail: { name, theme, tracks } }))}
       className="ml-auto inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold text-accent ring-1 ring-accent-line transition hover:bg-accent-soft"
       title={`Écouter les ${tracks.length} articles à la suite`}>
       <Antenna />{name}
@@ -67,48 +73,80 @@ export function RadioDock() {
 
   const stopSpeech = () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); };
 
-  function play(next: Station, at: number) {
+  // Phrase de l'animateur avant l'article `at` : l'annonce de la station à l'ouverture, sinon une liaison
+  // (la rubrique quand elle change, sur la radio tous thèmes).
+  function leadFor(next: Station, at: number, opening: boolean): RadioLine | null {
+    if (opening) return introLine(next.theme, new Date().getHours() >= 18 || new Date().getHours() < 5);
+    if (at <= 0 || at >= next.tracks.length) return null;
+    const section = next.tracks[at].theme;
+    const changed = !next.theme && section && section.slug !== next.tracks[at - 1].theme?.slug;
+    return linkLine(at, changed ? section : null);
+  }
+
+  /**
+   * Joue l'article `at`. `lead` : "ouverture" fait précéder l'annonce de la station, "liaison" une phrase
+   * d'enchaînement ; rien quand l'auditeur saute lui-même d'un article à l'autre.
+   */
+  function play(next: Station, at: number, lead: "ouverture" | "liaison" | null = null) {
     const mine = ++run.current;
     stopSpeech();
-    if (at >= next.tracks.length) { audio.current?.pause(); setState("ended"); return; }
-    const track = next.tracks[at];
-    setStation(next); setIndex(at); setState("loading"); setDeviceVoice(false);
+    setStation(next); setDeviceVoice(false);
     window.dispatchEvent(new CustomEvent(LISTEN, { detail: DOCK_ID }));
-    const done = () => { if (run.current === mine) { markHeard(track.id); play(next, at + 1); } };
-
-    // Voix de l'appareil, en secours pour cette piste.
-    const speak = () => {
-      if (run.current !== mine) return;
-      if (!("speechSynthesis" in window)) return done();
-      setDeviceVoice(true); setState("playing");
-      const parts = speechChunks(track.text);
-      const say = (k: number) => {
-        if (run.current !== mine) return;
-        if (k >= parts.length) return done();
-        const u = new SpeechSynthesisUtterance(parts[k]);
-        u.lang = "fr-FR";
-        u.onend = () => say(k + 1);
-        u.onerror = () => done();
-        window.speechSynthesis.speak(u);
-      };
-      say(0);
-    };
-
-    // Un seul élément audio pour toute la radio : sur iPhone, c'est ce qui autorise l'enchaînement sans nouveau toucher.
-    const el = audio.current ?? new Audio();
+    const el = audio.current ?? new Audio(); // un seul élément audio : sur iPhone, c'est ce qui autorise l'enchaînement sans nouveau toucher
     audio.current = el;
     el.preload = "auto";
-    el.onplaying = () => {
-      if (run.current !== mine) return;
-      setState("playing");
-      // Pendant l'écoute, on fait préparer le flash suivant : pas de blanc entre deux articles.
-      const following = next.tracks[at + 1];
-      if (following) void fetch(flashUrl(following.id)).then((r) => r.arrayBuffer()).catch(() => {});
+    const warm = (url: string) => void fetch(url).then((r) => r.arrayBuffer()).catch(() => {});
+
+    /** Joue un son ; s'il manque, la voix de l'appareil dit `text`. `then` à la fin, dans les deux cas. */
+    const sound = (url: string, text: string, onPlaying: () => void, then: () => void) => {
+      const speak = () => {
+        if (run.current !== mine) return;
+        if (!("speechSynthesis" in window)) return then();
+        setDeviceVoice(true); setState("playing");
+        const parts = speechChunks(text);
+        const say = (k: number) => {
+          if (run.current !== mine) return;
+          if (k >= parts.length) return then();
+          const u = new SpeechSynthesisUtterance(parts[k]);
+          u.lang = "fr-FR";
+          u.onend = () => say(k + 1);
+          u.onerror = () => then();
+          window.speechSynthesis.speak(u);
+        };
+        say(0);
+      };
+      el.onplaying = () => { if (run.current === mine) { setState("playing"); onPlaying(); } };
+      el.onended = () => { if (run.current === mine) then(); };
+      el.onerror = speak;
+      el.src = url;
+      el.play().catch((error: Error) => { if (run.current === mine && error.name === "NotAllowedError") setState("paused"); });
     };
-    el.onended = done;
-    el.onerror = speak;
-    el.src = flashUrl(track.id);
-    el.play().catch((error: Error) => { if (run.current === mine && error.name === "NotAllowedError") setState("paused"); });
+
+    // Après le dernier article : le mot de fin, puis l'arrêt.
+    if (at >= next.tracks.length) {
+      const finish = () => { if (run.current === mine) { el.pause(); setState("ended"); } };
+      if (!lead || next.tracks.length === 0) return finish();
+      const outro = outroLine(next.theme);
+      setIndex(next.tracks.length - 1); setState("playing");
+      return sound(lineUrl(outro.key), outro.text, () => {}, finish);
+    }
+
+    const track = next.tracks[at];
+    setIndex(at); setState("loading");
+    const flash = () => {
+      if (run.current !== mine) return;
+      setDeviceVoice(false);
+      sound(flashUrl(track.id), track.text, () => {
+        // Pendant l'écoute, on fait préparer la suite (liaison et flash) : pas de blanc entre deux articles.
+        const following = next.tracks[at + 1];
+        const link = following ? leadFor(next, at + 1, false) : outroLine(next.theme);
+        if (link) warm(lineUrl(link.key));
+        if (following) warm(flashUrl(following.id));
+      }, () => { markHeard(track.id); play(next, at + 1, "liaison"); });
+    };
+    const line = lead ? leadFor(next, at, lead === "ouverture") : null;
+    if (line) sound(lineUrl(line.key), line.text, () => warm(flashUrl(track.id)), flash);
+    else flash();
 
     if ("mediaSession" in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: track.title, artist: track.source, album: next.name });
@@ -126,7 +164,7 @@ export function RadioDock() {
   function toggle() {
     const { station: s, index: i } = live.current;
     if (!s) return;
-    if (state === "ended") return play(s, 0);
+    if (state === "ended") return play(s, 0, "ouverture");
     if (state === "paused") {
       if (deviceVoice) return play(s, i); // la voix de l'appareil ne reprend pas au milieu : on relit la piste
       setState("playing");
@@ -145,7 +183,7 @@ export function RadioDock() {
       // On reprend au premier article pas encore écouté ; si tout l'a été, on repart du début.
       const heard = new Set(readHeard());
       const first = next.tracks.findIndex((t) => !heard.has(t.id));
-      play(next, first < 0 ? 0 : first);
+      play(next, first < 0 ? 0 : first, "ouverture");
     };
     const other = (event: Event) => {
       if ((event as CustomEvent<string>).detail === DOCK_ID || !live.current.station) return;
