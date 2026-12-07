@@ -3,7 +3,7 @@ import type { Transport } from "../editorial/fetch.ts";
 import type { Db } from "../editorial/types.ts";
 import { normalizeUrl } from "../urls.ts";
 import { fullArticle, isPaywalled, ogImage } from "./page.ts";
-import { ACTU_SOURCES, MAX_PER_RUN, classify, isPromotional, type ActuSource } from "./sources.ts";
+import { ACTU_SOURCES, MAX_PER_RUN, MAX_PER_SOURCE_PER_DAY, classify, isPromotional, type ActuSource } from "./sources.ts";
 import { disabledSourceIds } from "./source-state.ts";
 import { autoSynthesize, type AutoSynthesisInput, type Summarizer } from "./synthesis.ts";
 
@@ -66,23 +66,40 @@ export async function importActus(deps: { db: Db; transport: Transport; now?: Da
       const items = parseFeed((await transport.get(source.url, "feed")).body)
         .filter((i) => i.title && i.link && i.publishedAt && now.getTime() - i.publishedAt.getTime() < FRESH_DAYS * 86400000)
         .sort((a, b) => b.publishedAt!.getTime() - a.publishedAt!.getTime());
+      // Certains flux ouvrent leurs titres par un pictogramme : on ne garde que le texte.
+      for (const item of items) item.title = item.title.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, "");
       batches.push({ source, items });
     } catch (error) {
       report.perSource[source.name] = `erreur : ${String(error).slice(0, 120)}`;
     }
   }
 
-  // Alternance des sources pour un fil varié, plafond global par passage.
+  // Alternance des sources pour un fil varié, plafond global par passage. Deux précautions pour qu'aucune
+  // source ne soit oubliée quand elles sont nombreuses : un article déjà publié ne prend pas de place dans
+  // le passage, et la source servie en premier change à chaque heure.
+  const known = async (normalized: string) =>
+    (await db.query(`SELECT 1 FROM post_sources ps JOIN posts p ON p.id = ps.post_id WHERE ps.normalized_url = $1 AND p.status <> 'deleted'`, [normalized])).length > 0;
+  // Plafond par source sur 24 heures : un site qui publie beaucoup ne remplit pas le fil à lui seul.
+  const today = new Map((await db.query<{ source_name: string; n: number }>(
+    `SELECT source_name, count(*)::int AS n FROM posts WHERE source_name IS NOT NULL AND status <> 'deleted' AND created_at > $1::timestamptz - interval '24 hours' GROUP BY source_name`,
+    [now.toISOString()],
+  )).map((r) => [r.source_name, r.n]));
+  const first = batches.length ? Math.floor(now.getTime() / 3_600_000) % batches.length : 0;
+  const ordered = [...batches.slice(first), ...batches.slice(0, first)];
   const queue: { source: ActuSource; item: FeedItem }[] = [];
   for (let round = 0; queue.length < MAX_PER_RUN; round++) {
-    let added = false;
-    for (const { source, items } of batches) {
-      if (round < source.perRun && items[round]) {
+    let more = false;
+    for (const { source, items } of ordered) {
+      if (round >= source.perRun || !items[round]) continue;
+      more = true;
+      const normalized = normalizeUrl(items[round].link);
+      if ((today.get(source.name) ?? 0) >= MAX_PER_SOURCE_PER_DAY) continue;
+      if (normalized && !(await known(normalized))) {
         queue.push({ source, item: items[round] });
-        added = true;
+        today.set(source.name, (today.get(source.name) ?? 0) + 1);
       }
     }
-    if (!added) break;
+    if (!more) break;
   }
 
   const toSummarize: AutoSynthesisInput[] = [];

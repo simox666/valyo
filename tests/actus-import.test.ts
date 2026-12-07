@@ -94,3 +94,14 @@ test("actus : synthèse IA générée à l'import pour chaque nouvel article, pl
     delete process.env.VALYO_SYNTHESES_AUTO_PAR_JOUR;
   }
 });
+
+test("actus : au plus six articles par source sur 24 heures, et un article déjà publié ne prend pas la place d'un nouveau", async () => {
+  const { db } = await createTestDb();
+  const big = { ...SOURCE, perRun: 10 };
+  const feed = (from: number) => rss(Array.from({ length: 10 }, (_, k) => item(`Une découverte scientifique numéro ${from + k}`, `https://source.test/plafond-${from + k}`, k + 1)).join(""));
+  const transportOf = (body: string) => ({ get: async (url: string, accept: string) => (accept === "feed" ? { body, finalUrl: SOURCE.url, contentType: "application/rss+xml", status: 200 } : { body: "<html></html>", finalUrl: url, contentType: "text/html", status: 200 }) });
+  const first = await importActus({ db, transport: transportOf(feed(0)), now: NOW, sources: [big] });
+  assert.equal(first.imported, 6, "plafond de la source atteint");
+  const again = await importActus({ db, transport: transportOf(feed(0)), now: NOW, sources: [big] });
+  assert.equal(again.imported, 0, "plafond déjà atteint : rien de plus dans les 24 heures");
+});

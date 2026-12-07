@@ -32,7 +32,7 @@ export interface ActuSource {
 }
 
 export const ACTU_SOURCES: ActuSource[] = [
-  { id: "futura", name: "Futura Sciences", url: "https://www.futura-sciences.com/rss/actualites.xml", fallback: "sciences", perRun: 2, lang: "fr" },
+  { id: "futura", name: "Futura Sciences", url: "https://www.futura-sciences.com/rss/actualites.xml", fallback: "sciences", perRun: 1, lang: "fr" },
   { id: "futura-sante", name: "Futura Santé", url: "https://www.futura-sciences.com/rss/sante/actualites.xml", fallback: "sante", perRun: 1, lang: "fr" },
   { id: "theconversation", name: "The Conversation", url: "https://theconversation.com/fr/articles.atom", fallback: "sciences", perRun: 2, lang: "fr", generalist: true,
     license: { name: "Creative Commons BY-ND 4.0", url: "https://creativecommons.org/licenses/by-nd/4.0/deed.fr" } },
@@ -48,10 +48,24 @@ export const ACTU_SOURCES: ActuSource[] = [
   { id: "zataz", name: "ZATAZ", url: "https://www.zataz.com/feed/", fallback: "cyber", perRun: 1, lang: "fr" },
   { id: "revolution-energetique", name: "Révolution Énergétique", url: "https://www.revolution-energetique.com/feed/", fallback: "energie", perRun: 1, lang: "fr" },
   { id: "nasa", name: "NASA", url: "https://www.nasa.gov/rss/dyn/breaking_news.rss", fallback: "espace", perRun: 1, lang: "en" },
+  // Ajoutées le 7 décembre 2026 : agences, observatoires et revues de sciences, pour un fil moins dépendant de quelques sites.
+  { id: "esa", name: "ESA", url: "https://www.esa.int/rssfeed/TopNews", fallback: "espace", perRun: 1, lang: "en" },
+  { id: "esa-fr", name: "ESA France", url: "https://www.esa.int/rssfeed/France", fallback: "espace", perRun: 1, lang: "fr" },
+  { id: "eso", name: "ESO", url: "https://www.eso.org/public/france/news/feed/", fallback: "espace", perRun: 1, lang: "fr" },
+  { id: "cieletespace", name: "Ciel & Espace", url: "https://www.cieletespace.fr/rss", fallback: "espace", perRun: 1, lang: "fr" },
+  { id: "scienceetvie", name: "Science & Vie", url: "https://www.science-et-vie.com/feed", fallback: "sciences", perRun: 1, lang: "fr" },
+  { id: "sciencesetavenir", name: "Sciences et Avenir", url: "https://www.sciencesetavenir.fr/rss.xml", fallback: "sciences", perRun: 1, lang: "fr" },
+  { id: "technoscience", name: "Techno-Science", url: "https://www.techno-science.net/include/news.xml", fallback: "sciences", perRun: 1, lang: "fr" },
+  { id: "sciencepost", name: "Sciencepost", url: "https://sciencepost.fr/feed/", fallback: "sciences", perRun: 1, lang: "fr" },
+  { id: "sciencepresse", name: "Agence Science-Presse", url: "https://www.sciencepresse.qc.ca/rss.xml", fallback: "sciences", perRun: 1, lang: "fr" },
+  { id: "connaissancedesenergies", name: "Connaissance des Énergies", url: "https://www.connaissancedesenergies.org/rss.xml", fallback: "energie", perRun: 1, lang: "fr" },
+  { id: "techniques-ingenieur", name: "Techniques de l’Ingénieur", url: "https://www.techniques-ingenieur.fr/actualite/articles/feed/", fallback: "tech", perRun: 1, lang: "fr" },
 ];
 
 /** Au plus ce nombre de nouvelles par passage, toutes sources confondues : pas d'inondation du fil. */
 export const MAX_PER_RUN = 18;
+/** Au plus ce nombre d'articles par source sur 24 heures : aucun site ne domine le fil. */
+export const MAX_PER_SOURCE_PER_DAY = 6;
 
 // Ordre = priorité : le thème le plus précis gagne.
 const KEYWORDS: [ActuTheme, RegExp][] = [
@@ -75,7 +89,7 @@ const OFF_TOPIC = /(black friday|cyber monday|french days|prime day|bon plan|bon
 // titre, un produit à acheter, ou une rubrique commerciale dans l'adresse. Un montant en millions ou en
 // milliards (budget d'un télescope, levée de fonds) reste une information.
 const RETAIL_PRICE = /\b\d{1,4}(?:[.,]\d{1,2})?\s?(?:€|euros?\b)(?!\s*(?:de\s+)?(?:millions?|milliards?))|-\s?\d{1,2}\s?%/i;
-const SHOPPING = /(^\s*test\b[^:]{0,80}:|\bon a testé(?![a-zà-ÿ])|\bprise en main\b|\baspirateurs?\b|\beSIM\b|\bforfaits?\b|\bVPN\b|abonnement (mobile|internet|box)|billets? d'avion|compagnie aérienne|ryanair|easyjet|carte cadeau|idées? cadeaux?|guide d'achat|\bcomparatif\b|quel .{0,30} choisir|notre sélection)/i;
+const SHOPPING = /(^\s*test\b[^:]{0,80}:|\bon a testé(?![a-zà-ÿ])|\bprise en main\b|\baspirateurs?\b|\beSIM\b|\bforfaits?\b|\bVPN\b|abonnement (mobile|internet|box)|billets? d'avion|compagnie aérienne|ryanair|easyjet|carte cadeau|idées? cadeaux?|guide d'achat|\bcomparatif\b|quel .{0,30} choisir|notre sélection|\b(j['’]ai|nous avons|on a) (testé|essayé|roulé|utilisé|passé)(?![a-zà-ÿ])|\btest complet\b|^\s*essai\b[^:]{0,80}:|\bvs\.?\s|comment (bien )?choisir|\bnotre (avis|verdict)\b|qui nous ont séduits?|\bmeilleure?s? (smartphones?|téléphones?|pc\b|ordinateurs?|casques?|écouteurs?|tv\b|téléviseurs?|montres?|tablettes?|appareils? photo|voitures?|vélos?|trottinettes?|enceintes?|périphériques?)|\bgaming\b|#\w*offre\w*|à gagner|jeu[- ]concours|\ble récap\b|\brécap (tech|de la semaine|hebdo)|revue du magazine)/i;
 const SPONSORED = /(contenu (sponsorisé|partenaire)|article sponsorisé|publi-?rédactionnel|publi-?reportage)/i;
 const SHOPPING_URL = /\/(bons?-plans?|bon-plan|deals?|shopping|promos?|guide-achat|guides?-d-achat|comparatifs?|partenaires?|sponsor[a-z]*|publi[a-z-]*)(\/|-|$)/i;
 

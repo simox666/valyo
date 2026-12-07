@@ -15,6 +15,13 @@ test("réclames écartées : prix dans le titre, produit à acheter, rubrique co
     ["Cet aspirateur robot à -40 % est l'affaire du jour", ""],
     ["Quel télescope choisir pour débuter ?", "Notre sélection de trois modèles."],
     ["Un robot tondeuse silencieux", "Test complet.", "https://www.exemple.fr/bons-plans/robot-tondeuse-silencieux/"],
+    ["J’ai testé l’Apple Watch Series 12 : elle m’a réconcilié avec la montre Apple", ""],
+    ["J’ai roulé 1 200 km en 1 jour en Mercedes Classe C électrique : voici la durée, les coûts", ""],
+    ["iPhone Duo vs Xiaomi 18 Fold : comment choisir le meilleur smartphone pliant ?", ""],
+    ["#FrandroidOffreMoi le Samduo Nex E6000, pour réduire les factures d’électricité", ""],
+    ["Envie de redonner un coup de jeune à votre PC ? Voici les périphériques gaming qui nous ont séduits", ""],
+    ["Rétrospectives de l’année, migration Revolut et cryptographie post-quantique – le récap tech de la semaine", ""],
+    ["Revue du Magazine d’Actualité #94 du 30 novembre au 4 décembre", ""],
   ];
   for (const [title, summary, link] of promos) assert.equal(isPromotional(title, summary, link), true, title);
 });
@@ -30,6 +37,10 @@ test("vraies nouvelles gardées, même avec un montant ou un pourcentage dans le
     ["Pourquoi les prix de l'électricité solaire s'effondrent", "Le coût des panneaux a été divisé par dix."],
     ["Quercy : des fossiles témoins d’un bouleversement climatique", "Reportage en partenariat avec Le Monde.", "https://lejournal.cnrs.fr/videos/quercy-des-fossiles"],
     ["L'IA moins chère peut-elle appauvrir tout le monde ?", "Un service qui se vend sous son coût dans les forfaits."],
+    ["Mistral AI face à OpenAI, Google et Anthropic : six à huit mois de retard ?", ""],
+    ["Un essai clinique montre que la plaque des artères a reculé chez 9 patients sur 10", ""],
+    ["Des chercheurs ont testé un vaccin sur 4 800 enfants", ""],
+    ["Gaia livre la carte la plus détaillée de la Voie lactée", ""],
   ];
   for (const [title, summary, link] of news) assert.equal(isPromotional(title, summary, link), false, title);
 });
