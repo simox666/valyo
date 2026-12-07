@@ -10,7 +10,12 @@ import type { Query } from "./editorial/types.ts";
 
 export type AudioKind = "article" | "synthese" | "flash";
 /** Fabrique le son d'un passage (MP3). Injecté : les tests n'appellent aucun service. */
-export type Voice = (text: string, lang: "fr" | "en") => Promise<Buffer>;
+export type Voice = ((text: string, lang: "fr" | "en") => Promise<Buffer>) & { /** Longueur maximale d'un appel, si elle est plus courte que celle par défaut. */ maxChars?: number };
+
+/** L'auditeur choisit une voix de femme ou d'homme (9 décembre 2026) ; un son est gardé par voix. */
+export const VOICE_GENDERS = ["femme", "homme"] as const;
+export type VoiceGender = (typeof VOICE_GENDERS)[number];
+export const parseGender = (value: unknown): VoiceGender => (value === "homme" ? "homme" : "femme");
 
 export const MAX_SPOKEN_CHARS = 6000;
 /** Limite par appel du service de voix (4 096 caractères), avec une marge. */
@@ -21,9 +26,10 @@ export const lectureDir = () => path.join(uploadsDir(), "lecture");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const lectureFile = (id: string) => path.join(lectureDir(), id);
 
-export const dailyCharLimit = () => Math.max(0, Number.parseInt(process.env.VALYO_AUDIO_CARACTERES_PAR_JOUR ?? "", 10) || 200_000);
-/** La voix naturelle n'est proposée que si une clé du service est configurée. */
-export const naturalVoiceEnabled = () => Boolean(process.env.OPENAI_API_KEY);
+/** Plafond quotidien de caractères fabriqués. Plus bas avec ElevenLabs, facturé nettement plus cher au caractère. */
+export const dailyCharLimit = () => Math.max(0, Number.parseInt(process.env.VALYO_AUDIO_CARACTERES_PAR_JOUR ?? "", 10) || (process.env.ELEVENLABS_API_KEY ? 30_000 : 200_000));
+/** La voix naturelle n'est proposée que si une clé d'un service de voix est configurée. */
+export const naturalVoiceEnabled = () => Boolean(process.env.ELEVENLABS_API_KEY || process.env.OPENAI_API_KEY);
 
 /** Texte réellement lu : espaces normalisés, adresses retirées, coupé proprement à la fin d'une phrase. */
 export function spokenText(text: string, max = MAX_SPOKEN_CHARS): string {
@@ -56,7 +62,43 @@ export const DEFAULT_VOICE_MODEL = "gpt-4o-mini-tts";
 export const FRENCH_DICTION = "Tu présentes le journal d'une radio française et tu es de Paris. Parle un français de France parfaitement naturel, sans aucune trace d'accent anglais ou américain : « r » français, voyelles nasales nettes, liaisons faites. Ton chaleureux et vivant, débit posé, légère pause après chaque phrase. Ne lis jamais comme un robot.";
 
 /** Modèle et voix en service : entrent dans l'empreinte des sons, pour qu'un changement de voix les fasse refaire. */
-export const voiceSignature = () => `${process.env.VALYO_VOIX_MODELE || DEFAULT_VOICE_MODEL}/${process.env.VALYO_VOIX || DEFAULT_VOICE}`;
+export const voiceSignature = (gender: VoiceGender = "femme") =>
+  process.env.ELEVENLABS_API_KEY
+    ? `elevenlabs/${ELEVEN_MODEL}/${ELEVEN_VOICES[gender].id}`
+    : `${process.env.VALYO_VOIX_MODELE || DEFAULT_VOICE_MODEL}/${process.env.VALYO_VOIX || DEFAULT_VOICE}`;
+
+/**
+ * Voix françaises d'ElevenLabs, choisies à l'oreille par le porteur le 9 décembre 2026 (dossier essais-voix/elevenlabs) :
+ * Anaïs et Peter, avec le modèle le plus expressif. Elles remplacent la voix d'OpenAI, dont l'arrêt est annoncé pour le 6 janvier 2027.
+ */
+export const ELEVEN_MODEL = "eleven_v3";
+export const ELEVEN_VOICES: Record<VoiceGender, { id: string; name: string }> = {
+  femme: { id: "5OnMHwgTFgvPVwE8jP6B", name: "Anaïs" },
+  homme: { id: "JdwJ7jL68CWmQZuo7KgG", name: "Peter" },
+};
+
+export function elevenLabsVoice(options: { apiKey: string; gender: VoiceGender; fetchFn?: typeof fetch }): Voice {
+  const send = options.fetchFn ?? fetch;
+  const voice: Voice = async (text, lang) => {
+    const response = await send(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVEN_VOICES[options.gender].id}?output_format=mp3_44100_128`, {
+      method: "POST",
+      headers: { "xi-api-key": options.apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ text, model_id: ELEVEN_MODEL, language_code: lang }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!response.ok) throw new Error(`Service de voix : réponse ${response.status} ${(await response.text()).slice(0, 200)}`);
+    return Buffer.from(await response.arrayBuffer());
+  };
+  voice.maxChars = 2500; // marge sous la limite par appel de ce modèle
+  return voice;
+}
+
+/** La voix naturelle en service pour ce choix de l'auditeur, ou null si aucun service n'est configuré. */
+export function naturalVoice(gender: VoiceGender): Voice | null {
+  if (process.env.ELEVENLABS_API_KEY) return elevenLabsVoice({ apiKey: process.env.ELEVENLABS_API_KEY, gender });
+  if (process.env.OPENAI_API_KEY) return openAiVoice({ apiKey: process.env.OPENAI_API_KEY });
+  return null;
+}
 
 export function openAiVoice(options: { apiKey: string; model?: string; voice?: string; fetchFn?: typeof fetch }): Voice {
   const model = options.model || process.env.VALYO_VOIX_MODELE || DEFAULT_VOICE_MODEL;
@@ -85,14 +127,16 @@ export type AudioResult =
   | { ok: true; file: string; bytes: number; created: boolean }
   | { ok: false; reason: "vide" | "quota" | "service" };
 
+export interface AudioInput { postId: string; kind: AudioKind; text: string; lang: "fr" | "en"; gender?: VoiceGender }
+
 const inFlight = new Map<string, Promise<AudioResult>>();
 
 /**
  * Renvoie le fichier audio de cette publication, en le fabriquant si besoin.
  * `voice` absent (pas de clé) : seul un son déjà fabriqué peut être servi.
  */
-export function getOrCreateAudio(q: Query, input: { postId: string; kind: AudioKind; text: string; lang: "fr" | "en" }, voice: Voice | null): Promise<AudioResult> {
-  const key = `${input.postId}:${input.kind}`;
+export function getOrCreateAudio(q: Query, input: AudioInput, voice: Voice | null): Promise<AudioResult> {
+  const key = `${input.postId}:${input.kind}:${input.gender ?? "femme"}`;
   const running = inFlight.get(key);
   if (running) return running; // deux écoutes simultanées : une seule fabrication
   const work = produce(q, input, voice).finally(() => inFlight.delete(key));
@@ -100,11 +144,12 @@ export function getOrCreateAudio(q: Query, input: { postId: string; kind: AudioK
   return work;
 }
 
-async function produce(q: Query, input: { postId: string; kind: AudioKind; text: string; lang: "fr" | "en" }, voice: Voice | null): Promise<AudioResult> {
+async function produce(q: Query, input: AudioInput, voice: Voice | null): Promise<AudioResult> {
   const text = spokenText(input.text);
   if (text.length < 20) return { ok: false, reason: "vide" };
-  const hash = createHash("sha256").update(`${input.lang}\n${voiceSignature()}\n${text}`).digest("hex");
-  const [existing] = await q<{ id: string; text_hash: string; bytes: number }>(`SELECT id, text_hash, bytes FROM post_audio WHERE post_id = $1 AND kind = $2`, [input.postId, input.kind]);
+  const gender = input.gender ?? "femme";
+  const hash = createHash("sha256").update(`${input.lang}\n${voiceSignature(gender)}\n${text}`).digest("hex");
+  const [existing] = await q<{ id: string; text_hash: string; bytes: number }>(`SELECT id, text_hash, bytes FROM post_audio WHERE post_id = $1 AND kind = $2 AND voice = $3`, [input.postId, input.kind, gender]);
   if (existing && existing.text_hash === hash) {
     try { await stat(lectureFile(existing.id)); return { ok: true, file: lectureFile(existing.id), bytes: existing.bytes, created: false }; } catch { /* fichier perdu : on le refait */ }
   }
@@ -115,7 +160,7 @@ async function produce(q: Query, input: { postId: string; kind: AudioKind; text:
   let audio: Buffer;
   try {
     const parts: Buffer[] = [];
-    for (const chunk of requestChunks(text)) parts.push(await voice(chunk, input.lang));
+    for (const chunk of requestChunks(text, voice.maxChars ?? REQUEST_CHARS)) parts.push(await voice(chunk, input.lang));
     audio = Buffer.concat(parts);
   } catch (error) {
     console.error("[lecture] fabrication en échec :", (error as Error).message);
@@ -128,9 +173,9 @@ async function produce(q: Query, input: { postId: string; kind: AudioKind; text:
   await writeFile(`${lectureFile(id)}.tmp`, audio);
   await rename(`${lectureFile(id)}.tmp`, lectureFile(id));
   await q(
-    `INSERT INTO post_audio (id, post_id, kind, text_hash, bytes, chars) VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (post_id, kind) DO UPDATE SET id = EXCLUDED.id, text_hash = EXCLUDED.text_hash, bytes = EXCLUDED.bytes, chars = EXCLUDED.chars, created_at = now()`,
-    [id, input.postId, input.kind, hash, audio.length, text.length],
+    `INSERT INTO post_audio (id, post_id, kind, voice, text_hash, bytes, chars) VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (post_id, kind, voice) DO UPDATE SET id = EXCLUDED.id, text_hash = EXCLUDED.text_hash, bytes = EXCLUDED.bytes, chars = EXCLUDED.chars, created_at = now()`,
+    [id, input.postId, input.kind, gender, hash, audio.length, text.length],
   );
   if (existing) await unlink(lectureFile(existing.id)).catch(() => {});
   return { ok: true, file: lectureFile(id), bytes: audio.length, created: true };
@@ -161,8 +206,8 @@ export async function sweepLecture(q: Query, minAgeMs = 10 * 60 * 1000): Promise
  * en nombre limité. Renvoie le chemin du fichier, ou null si la voix naturelle n'est pas disponible.
  */
 const linesInFlight = new Map<string, Promise<string | null>>();
-export function getOrCreateLine(text: string, voice: Voice | null): Promise<string | null> {
-  const name = `radio-${createHash("sha256").update(`${voiceSignature()}\n${text}`).digest("hex").slice(0, 32)}`;
+export function getOrCreateLine(text: string, voice: Voice | null, gender: VoiceGender = "femme"): Promise<string | null> {
+  const name = `radio-${createHash("sha256").update(`${voiceSignature(gender)}\n${text}`).digest("hex").slice(0, 32)}`;
   const file = path.join(lectureDir(), name);
   const running = linesInFlight.get(name);
   if (running) return running;

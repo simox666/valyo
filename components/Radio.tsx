@@ -12,6 +12,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { speechChunks } from "@/lib/lecture.ts";
+import { otherVoice, readVoice, writeVoice, withVoice, VOICE_EVENT, type VoiceChoice } from "@/lib/voix-pref.ts";
 import { introLine, linkLine, outroLine, type RadioLine, type RadioTheme } from "@/lib/radio.ts";
 
 export interface RadioTrack {
@@ -32,8 +33,8 @@ const LISTEN = "valyo:lecture"; // même signal que les boutons « Écouter » :
 const HEARD_KEY = "valyo:radio-ecoutes";
 const DOCK_ID = "radio";
 
-const flashUrl = (id: string) => `/api/posts/${id}/lecture?type=flash`;
-const lineUrl = (key: string) => `/api/radio/voix?c=${encodeURIComponent(key)}`;
+const flashUrl = (id: string) => withVoice(`/api/posts/${id}/lecture?type=flash`, readVoice());
+const lineUrl = (key: string) => withVoice(`/api/radio/voix?c=${encodeURIComponent(key)}`, readVoice());
 
 function readHeard(): string[] {
   try {
@@ -66,6 +67,7 @@ export function RadioDock() {
   const [index, setIndex] = useState(0);
   const [state, setState] = useState<"loading" | "playing" | "paused" | "ended">("loading");
   const [deviceVoice, setDeviceVoice] = useState(false);
+  const [voice, setVoice] = useState<VoiceChoice>("femme");
   const audio = useRef<HTMLAudioElement | null>(null);
   const run = useRef(0); // invalide les rappels d'une piste quittée
   const live = useRef<{ station: Station | null; index: number }>({ station: null, index: 0 });
@@ -162,6 +164,13 @@ export function RadioDock() {
     }
   }
 
+  // Changement de voix : l'article en cours reprend au début avec l'autre voix.
+  function switchVoice() {
+    writeVoice(otherVoice(readVoice()));
+    const { station: s, index: i } = live.current;
+    if (s && state !== "ended") play(s, i);
+  }
+
   function close() {
     run.current++;
     stopSpeech();
@@ -200,9 +209,12 @@ export function RadioDock() {
       audio.current?.pause();
       setState("paused");
     };
+    setVoice(readVoice());
+    const voiceChanged = () => setVoice(readVoice());
+    window.addEventListener(VOICE_EVENT, voiceChanged);
     window.addEventListener(START, start);
     window.addEventListener(LISTEN, other);
-    return () => { window.removeEventListener(START, start); window.removeEventListener(LISTEN, other); };
+    return () => { window.removeEventListener(VOICE_EVENT, voiceChanged); window.removeEventListener(START, start); window.removeEventListener(LISTEN, other); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -224,7 +236,15 @@ export function RadioDock() {
         {ended
           ? <p className="truncate text-sm font-semibold">Vous avez tout écouté.</p>
           : <Link href={`/p/${track.id}`} className="block truncate text-sm font-semibold hover:underline" title={track.title}>{track.title}</Link>}
-        {!ended && <p className="truncate text-xs text-white/70">{track.source}</p>}
+        {!ended && (
+          <p className="flex items-center gap-1.5 text-xs text-white/70">
+            <span className="truncate">{track.source}</span>
+            <span aria-hidden>·</span>
+            <button type="button" onClick={switchVoice} className="shrink-0 underline decoration-white/40 underline-offset-2 hover:text-white" title={voice === "femme" ? "Passer à la voix d’homme" : "Passer à la voix de femme"}>
+              {voice === "femme" ? "voix de femme" : "voix d’homme"}
+            </button>
+          </p>
+        )}
       </div>
       <button type="button" onClick={() => play(station, index - 1)} disabled={ended || index === 0} aria-label="Article précédent" className={button}><svg {...ICON}><path d="M18 6v12L9 12zM6 6v12" /></svg></button>
       <button type="button" onClick={() => play(station, index + 1)} disabled={ended} aria-label="Article suivant" className={button}><svg {...ICON}><path d="M6 6v12l9-6zM18 6v12" /></svg></button>

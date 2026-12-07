@@ -3,7 +3,7 @@ import { getSyntheses } from "@/lib/actus/synthesis.ts";
 import { getPost } from "@/lib/data/posts";
 import { db } from "@/lib/db";
 import { clientIp, createIpLimiter } from "@/lib/ip-limit.ts";
-import { getOrCreateAudio, openAiVoice, type AudioKind } from "@/lib/lecture-audio.ts";
+import { getOrCreateAudio, naturalVoice, parseGender, type AudioKind } from "@/lib/lecture-audio.ts";
 import { flashSpeech, guessLang, synthesisSpeech } from "@/lib/lecture.ts";
 
 // Fabriquer un son coûte quelques centimes : au plus 60 fabrications par heure et par adresse IP
@@ -18,7 +18,9 @@ const perIp = createIpLimiter(60, 60 * 60 * 1000);
  */
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
-  const asked = new URL(request.url).searchParams.get("type");
+  const search = new URL(request.url).searchParams;
+  const asked = search.get("type");
+  const gender = parseGender(search.get("voix"));
   const kind: AudioKind = asked === "synthese" ? "synthese" : asked === "flash" ? "flash" : "article";
   const post = await getPost(id);
   if (!post || post.status !== "published") return new Response("Introuvable", { status: 404 });
@@ -46,13 +48,13 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
   // Un son déjà fabriqué est servi sans rien compter : la limite par adresse ne porte que sur les fabrications
   // (un téléphone demande le même son en plusieurs morceaux, et la radio prépare l'article suivant).
-  const input = { postId: id, kind, text, lang };
+  const input = { postId: id, kind, text, lang, gender };
   let result = await getOrCreateAudio(db.query, input, null);
   let allowed = true;
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!result.ok && result.reason === "service" && apiKey) {
+  const voice = naturalVoice(gender);
+  if (!result.ok && result.reason === "service" && voice) {
     allowed = perIp.allow(clientIp(request));
-    if (allowed) result = await getOrCreateAudio(db.query, input, openAiVoice({ apiKey }));
+    if (allowed) result = await getOrCreateAudio(db.query, input, voice);
   }
   if (!result.ok) return new Response("Voix naturelle indisponible", { status: result.reason === "quota" || !allowed ? 429 : 404 });
   return audioResponse(request, result.file);

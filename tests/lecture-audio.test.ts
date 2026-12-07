@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 process.env.UPLOADS_DIR = mkdtempSync(path.join(tmpdir(), "valyo-lecture-"));
 
-const { getOrCreateAudio, openAiVoice, requestChunks, spokenText, sweepLecture, MAX_SPOKEN_CHARS } = await import("../lib/lecture-audio.ts");
+const { getOrCreateAudio, elevenLabsVoice, ELEVEN_VOICES, openAiVoice, requestChunks, spokenText, sweepLecture, MAX_SPOKEN_CHARS } = await import("../lib/lecture-audio.ts");
 const { createTestDb } = await import("./editorial-helpers.ts");
 type Db = Awaited<ReturnType<typeof createTestDb>>["db"];
 
@@ -111,4 +111,29 @@ test("lecture audio : requête envoyée au service de voix", async () => {
   assert.match(String(seen!.body.instructions), /français/);
   const failing = (async () => new Response("quota", { status: 429 })) as unknown as typeof fetch;
   await assert.rejects(openAiVoice({ apiKey: "x", fetchFn: failing })("Bonjour.", "fr"), /429/);
+});
+
+test("voix au choix : un son gardé par voix (femme, homme) pour la même publication", async () => {
+  const { db } = await createTestDb();
+  const postId = await addPost(db);
+  const { voice, calls } = fakeVoice();
+  const femme = await getOrCreateAudio(db.query, { postId, kind: "flash", text: TEXT, lang: "fr", gender: "femme" }, voice);
+  const homme = await getOrCreateAudio(db.query, { postId, kind: "flash", text: TEXT, lang: "fr", gender: "homme" }, voice);
+  assert.ok(femme.ok && homme.ok && femme.file !== homme.file);
+  assert.equal(calls.length, 2);
+  assert.ok((await getOrCreateAudio(db.query, { postId, kind: "flash", text: TEXT, lang: "fr", gender: "homme" }, null)).ok, "déjà fabriqué : servi sans service");
+  assert.equal((await db.query(`SELECT 1 FROM post_audio WHERE post_id = $1`, [postId])).length, 2);
+});
+
+test("ElevenLabs : la voix choisie, le modèle et la langue partent dans l'appel", async () => {
+  let seen: { url: string; body: Record<string, unknown>; key: string } | null = null;
+  const fetchFn = (async (url: string, init: RequestInit) => {
+    seen = { url: String(url), body: JSON.parse(String(init.body)), key: (init.headers as Record<string, string>)["xi-api-key"] };
+    return new Response(new Uint8Array(400), { status: 200 });
+  }) as unknown as typeof fetch;
+  const audio = await elevenLabsVoice({ apiKey: "cle-de-test", gender: "homme", fetchFn })("Bonjour.", "fr");
+  assert.equal(audio.length, 400);
+  assert.ok(seen!.url.includes(`/text-to-speech/${ELEVEN_VOICES.homme.id}`));
+  assert.deepEqual(seen!.body, { text: "Bonjour.", model_id: "eleven_v3", language_code: "fr" });
+  assert.equal(seen!.key, "cle-de-test");
 });

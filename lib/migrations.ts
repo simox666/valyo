@@ -1155,4 +1155,13 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX page_views_day ON page_views (day, visitor, id)`,
     ],
   },
+  {
+    id: "045_voix_femme_homme",
+    statements: [
+      // Voix au choix de l'auditeur (9 décembre 2026) : un son par publication, par type et par voix.
+      `ALTER TABLE post_audio ADD COLUMN voice TEXT NOT NULL DEFAULT 'femme' CHECK (voice IN ('femme', 'homme'))`,
+      `ALTER TABLE post_audio DROP CONSTRAINT IF EXISTS post_audio_post_id_kind_key`,
+      `ALTER TABLE post_audio ADD CONSTRAINT post_audio_post_kind_voice_key UNIQUE (post_id, kind, voice)`,
+    ],
+  },
 ];

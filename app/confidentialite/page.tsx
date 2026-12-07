@@ -103,7 +103,7 @@ export default function PrivacyPage() {
           presse publics à résumer.
         </li>
         <li>
-          <strong>OpenAI</strong> (lecture audio par une voix naturelle, États-Unis) : ne reçoit <em>aucune</em> donnée de membre —
+          <strong>ElevenLabs</strong> (lecture audio par une voix naturelle, États-Unis) : ne reçoit <em>aucune</em> donnée de membre —
           uniquement le texte d’articles de presse publics et de leurs synthèses, pour en fabriquer le son. Les publications écrites par
           les membres sont lues par la voix de votre propre appareil, sans rien envoyer.
         </li>

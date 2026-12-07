@@ -1,5 +1,6 @@
 "use client";
 
+import { otherVoice, readVoice, writeVoice, withVoice } from "@/lib/voix-pref.ts";
 import { useEffect, useId, useRef, useState } from "react";
 import { guessLang, speechChunks } from "@/lib/lecture.ts";
 
@@ -59,6 +60,8 @@ export function ListenButton({ text, lang, label = "Écouter", src }: { text: st
     };
   }, [id]);
 
+  const [voiceLabel, setVoiceLabel] = useState<"femme" | "homme">("femme");
+  useEffect(() => setVoiceLabel(readVoice()), [state]);
   const announce = () => window.dispatchEvent(new CustomEvent(EVENT, { detail: id }));
 
   // --- Voix naturelle (fichier audio du serveur)
@@ -78,7 +81,7 @@ export function ListenButton({ text, lang, label = "Écouter", src }: { text: st
     announce();
     setNote("");
     setState("loading");
-    audio.src = src!;
+    audio.src = withVoice(src!, readVoice());
     audio.play().catch((error: Error) => { if (error.name === "NotAllowedError") setState("idle"); });
   }
 
@@ -139,6 +142,12 @@ export function ListenButton({ text, lang, label = "Écouter", src }: { text: st
       {state !== "idle" && (
         <button type="button" onClick={() => halt("idle")} aria-label="Arrêter la lecture" className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-soft hover:bg-chip hover:text-ink">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden><rect x="5" y="5" width="14" height="14" rx="2" /></svg>
+        </button>
+      )}
+      {remote && state !== "idle" && (
+        <button type="button" className="px-1 text-xs text-soft underline underline-offset-2 hover:text-ink"
+          onClick={() => { writeVoice(otherVoice(readVoice())); setVoiceLabel(readVoice()); halt("idle"); playRemote(); }}>
+          {voiceLabel === "femme" ? "voix de femme" : "voix d’homme"}
         </button>
       )}
       {note && <span role="status" className="basis-full text-xs text-muted">{note}</span>}

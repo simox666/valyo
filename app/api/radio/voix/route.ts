@@ -1,6 +1,6 @@
 import { audioResponse } from "@/lib/audio-response.ts";
 import { clientIp, createIpLimiter } from "@/lib/ip-limit.ts";
-import { getOrCreateLine, openAiVoice } from "@/lib/lecture-audio.ts";
+import { getOrCreateLine, naturalVoice, parseGender } from "@/lib/lecture-audio.ts";
 import { radioLine } from "@/lib/radio.ts";
 import { listActiveThemes } from "@/lib/data/themes";
 
@@ -13,12 +13,14 @@ const perIp = createIpLimiter(40, 60 * 60 * 1000);
  * 404 si la voix naturelle manque : le lecteur dit alors la phrase avec la voix de l'appareil.
  */
 export async function GET(request: Request) {
-  const key = new URL(request.url).searchParams.get("c") ?? "";
+  const search = new URL(request.url).searchParams;
+  const key = search.get("c") ?? "";
+  const gender = parseGender(search.get("voix"));
   const text = radioLine(key, await listActiveThemes());
   if (!text) return new Response("Introuvable", { status: 404 });
-  let file = await getOrCreateLine(text, null); // déjà fabriquée : servie sans compter
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!file && apiKey && perIp.allow(clientIp(request))) file = await getOrCreateLine(text, openAiVoice({ apiKey }));
+  let file = await getOrCreateLine(text, null, gender); // déjà fabriquée : servie sans compter
+  const voice = naturalVoice(gender);
+  if (!file && voice && perIp.allow(clientIp(request))) file = await getOrCreateLine(text, voice, gender);
   if (!file) return new Response("Voix naturelle indisponible", { status: 404 });
   return audioResponse(request, file, 86_400);
 }
