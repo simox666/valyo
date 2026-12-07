@@ -1,0 +1,96 @@
+{
+  "checked_at_utc": "2026-12-07T09:02:45.681283+00:00",
+  "checks": [
+    {
+      "method": "GET",
+      "url": "https://www.valyo.si/",
+      "status": "HTTP/2 200 ",
+      "headers": {
+        "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+      },
+      "curl_exit": 0
+    },
+    {
+      "method": "GET",
+      "url": "https://www.valyo.si/connexion",
+      "status": "HTTP/2 200 ",
+      "headers": {
+        "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+      },
+      "curl_exit": 0
+    },
+    {
+      "method": "GET",
+      "url": "https://www.valyo.si/api/me",
+      "status": "HTTP/2 401 ",
+      "headers": {},
+      "curl_exit": 0
+    },
+    {
+      "method": "GET",
+      "url": "https://www.valyo.si/api/messages",
+      "status": "HTTP/2 401 ",
+      "headers": {},
+      "curl_exit": 0
+    },
+    {
+      "method": "GET",
+      "url": "https://www.valyo.si/api/notifications",
+      "status": "HTTP/2 401 ",
+      "headers": {},
+      "curl_exit": 0
+    },
+    {
+      "method": "GET",
+      "url": "https://www.valyo.si/api/push",
+      "status": "HTTP/2 401 ",
+      "headers": {},
+      "curl_exit": 0
+    },
+    {
+      "method": "GET",
+      "url": "https://www.valyo.si/admin/editorial",
+      "status": "HTTP/2 404 ",
+      "headers": {
+        "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+      },
+      "curl_exit": 0
+    },
+    {
+      "method": "GET",
+      "url": "https://www.valyo.si/admin/moderation",
+      "status": "HTTP/2 404 ",
+      "headers": {
+        "cache-control": "private, no-cache, no-store, max-age=0, must-revalidate"
+      },
+      "curl_exit": 0
+    },
+    {
+      "method": "GET",
+      "url": "https://www.valyo.si/api/test-hooks",
+      "status": "HTTP/2 405 ",
+      "headers": {},
+      "curl_exit": 0
+    },
+    {
+      "method": "HEAD",
+      "url": "http://www.valyo.si/",
+      "status": "HTTP/1.1 301 Moved Permanently",
+      "headers": {
+        "location": "https://www.valyo.si/"
+      },
+      "curl_exit": 0
+    },
+    {
+      "method": "HEAD",
+      "url": "https://valyo.si/",
+      "status": "HTTP/2 308 ",
+      "headers": {
+        "strict-transport-security": "max-age=63072000",
+        "cache-control": "public, max-age=0, must-revalidate",
+        "location": "https://www.valyo.si/"
+      },
+      "curl_exit": 0
+    }
+  ]
+}

@@ -2,9 +2,20 @@ node_modules
 .next
 .data
 .git
-# Aucun fichier de secrets dans le contexte Docker, quel que soit son suffixe (audit C019).
+# Aucun fichier de secrets dans le contexte Docker, à aucun niveau du dossier (audits C019 et A02 du 7 décembre 2026) :
+# sans « **/ », le motif ne valait qu'à la racine et laissait passer automation/shorts/.env.
 .env*
+**/.env*
 !.env.local.example
+!**/.env.example
+# Dossiers de travail locaux, inutiles au site.
+automation
+essais-voix
+creatures-originaux
+**/.venv
+.claude
 *.lock
+*.log
 docs/recette-interface
+docs/audits
 tests

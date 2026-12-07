@@ -113,10 +113,15 @@ export function createHttpTransport(options: HttpTransportOptions = {}): Transpo
   }
 
   function requestOnce(url: URL, accept: "feed" | "html", vetted: { address: string; family: number }, deadline: number) {
-    return new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }>((resolvePromise, reject) => {
+    return new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }>((resolveRaw, rejectRaw) => {
       const mod = url.protocol === "https:" ? https : http;
       const remaining = deadline - Date.now();
-      if (remaining <= 0) return reject(new FetchError("timeout", "Délai dépassé", false));
+      if (remaining <= 0) return rejectRaw(new FetchError("timeout", "Délai dépassé", false));
+      // Échéance absolue (audit du 7 décembre 2026, A03) : l'option `timeout` ne surveille que l'inactivité, et une
+      // source qui envoie quelques octets de temps en temps la repoussait indéfiniment.
+      const hard = setTimeout(() => { req.destroy(); rejectRaw(new FetchError("timeout", "Délai dépassé", false)); }, remaining);
+      const resolvePromise = (value: { status: number; headers: http.IncomingHttpHeaders; body: Buffer }) => { clearTimeout(hard); resolveRaw(value); };
+      const reject = (error: unknown) => { clearTimeout(hard); rejectRaw(error); };
       const req = mod.request(
         url,
         {
@@ -170,7 +175,12 @@ export function createHttpTransport(options: HttpTransportOptions = {}): Transpo
       for (let hop = 0; hop <= maxRedirects; hop++) {
         if (url.protocol !== "http:" && url.protocol !== "https:") throw new FetchError("bad_url", `Protocole refusé : ${url.protocol}`, true);
         if (url.username || url.password) throw new FetchError("bad_url", "Identifiants dans l'URL refusés", true);
-        const vetted = await vettedAddress(url.hostname);
+        // La résolution DNS compte dans le délai total.
+        let dnsTimer: ReturnType<typeof setTimeout> | undefined;
+        const vetted = await Promise.race([
+          vettedAddress(url.hostname),
+          new Promise<never>((_, rejectDns) => { dnsTimer = setTimeout(() => rejectDns(new FetchError("timeout", "Délai dépassé", false)), Math.max(0, deadline - Date.now())); }),
+        ]).finally(() => clearTimeout(dnsTimer));
         const res = await requestOnce(url, accept, vetted, deadline);
         if ([301, 302, 303, 307, 308].includes(res.status)) {
           const location = res.headers.location;

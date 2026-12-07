@@ -26,8 +26,47 @@ export const lectureDir = () => path.join(uploadsDir(), "lecture");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const lectureFile = (id: string) => path.join(lectureDir(), id);
 
-/** Plafond quotidien de caractères fabriqués. Plus bas avec ElevenLabs, facturé nettement plus cher au caractère. */
-export const dailyCharLimit = () => Math.max(0, Number.parseInt(process.env.VALYO_AUDIO_CARACTERES_PAR_JOUR ?? "", 10) || (process.env.ELEVENLABS_API_KEY ? 30_000 : 200_000));
+/**
+ * Plafond quotidien de caractères envoyés au service de voix. Plus bas avec ElevenLabs, facturé nettement plus cher
+ * au caractère. Zéro est une vraie valeur : il arrête toute fabrication (audit du 7 décembre 2026, A01).
+ */
+export function dailyCharLimit(): number {
+  const raw = (process.env.VALYO_AUDIO_CARACTERES_PAR_JOUR ?? "").trim();
+  const set = /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : NaN;
+  return Number.isFinite(set) ? set : process.env.ELEVENLABS_API_KEY ? 30_000 : 200_000;
+}
+
+/**
+ * Réserve `chars` caractères sur le budget du jour (UTC) AVANT tout appel au service de voix, en une seule
+ * instruction atomique : deux fabrications simultanées, même sur deux instances, ne peuvent pas dépasser le
+ * plafond à elles deux. Une réservation n'est jamais rendue : un appel qui échoue a pu être facturé.
+ */
+export async function reserveAudioChars(q: Query, chars: number): Promise<boolean> {
+  const limit = dailyCharLimit();
+  if (chars <= 0 || chars > limit) return false;
+  const rows = await q(
+    `INSERT INTO audio_budget (day, chars) VALUES ((now() AT TIME ZONE 'utc')::date, $1)
+     ON CONFLICT (day) DO UPDATE SET chars = audio_budget.chars + EXCLUDED.chars
+       WHERE audio_budget.chars + EXCLUDED.chars <= $2
+     RETURNING chars`,
+    [chars, limit],
+  );
+  return rows.length > 0;
+}
+
+/** Au plus quatre appels au service de voix en même temps dans ce processus. */
+const MAX_VOICE_CALLS = 4;
+let voiceCalls = 0;
+const voiceQueue: (() => void)[] = [];
+async function withVoiceSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (voiceCalls >= MAX_VOICE_CALLS) await new Promise<void>((resolve) => voiceQueue.push(resolve));
+  else voiceCalls++;
+  try { return await work(); } finally {
+    const next = voiceQueue.shift();
+    if (next) next(); else voiceCalls--;
+  }
+}
+
 /** La voix naturelle n'est proposée que si une clé d'un service de voix est configurée. */
 export const naturalVoiceEnabled = () => Boolean(process.env.ELEVENLABS_API_KEY || process.env.OPENAI_API_KEY);
 
@@ -154,13 +193,12 @@ async function produce(q: Query, input: AudioInput, voice: Voice | null): Promis
     try { await stat(lectureFile(existing.id)); return { ok: true, file: lectureFile(existing.id), bytes: existing.bytes, created: false }; } catch { /* fichier perdu : on le refait */ }
   }
   if (!voice) return { ok: false, reason: "service" };
-  const [{ used }] = await q<{ used: number }>(`SELECT coalesce(sum(chars), 0)::int AS used FROM post_audio WHERE created_at > now() - interval '24 hours'`);
-  if (used + text.length > dailyCharLimit()) return { ok: false, reason: "quota" };
+  if (!(await reserveAudioChars(q, text.length))) return { ok: false, reason: "quota" };
 
   let audio: Buffer;
   try {
     const parts: Buffer[] = [];
-    for (const chunk of requestChunks(text, voice.maxChars ?? REQUEST_CHARS)) parts.push(await voice(chunk, input.lang));
+    for (const chunk of requestChunks(text, voice.maxChars ?? REQUEST_CHARS)) parts.push(await withVoiceSlot(() => voice(chunk, input.lang)));
     audio = Buffer.concat(parts);
   } catch (error) {
     console.error("[lecture] fabrication en échec :", (error as Error).message);
@@ -202,11 +240,10 @@ export async function sweepLecture(q: Query, minAgeMs = 10 * 60 * 1000): Promise
 
 /**
  * Son d'une phrase fixe de la radio (annonce, liaison, mot de fin) : fabriqué une fois, gardé sur le
- * volume sous un nom tiré du texte et de la voix. Hors plafond quotidien : ces phrases sont courtes et
- * en nombre limité. Renvoie le chemin du fichier, ou null si la voix naturelle n'est pas disponible.
+ * volume sous un nom tiré du texte et de la voix. Comptée dans le plafond quotidien comme le reste. Renvoie le chemin du fichier, ou null si la voix naturelle n'est pas disponible.
  */
 const linesInFlight = new Map<string, Promise<string | null>>();
-export function getOrCreateLine(text: string, voice: Voice | null, gender: VoiceGender = "femme"): Promise<string | null> {
+export function getOrCreateLine(q: Query, text: string, voice: Voice | null, gender: VoiceGender = "femme"): Promise<string | null> {
   const name = `radio-${createHash("sha256").update(`${voiceSignature(gender)}\n${text}`).digest("hex").slice(0, 32)}`;
   const file = path.join(lectureDir(), name);
   const running = linesInFlight.get(name);
@@ -215,7 +252,8 @@ export function getOrCreateLine(text: string, voice: Voice | null, gender: Voice
     try { await stat(file); return file; } catch { /* pas encore fabriqué */ }
     if (!voice) return null;
     try {
-      const audio = await voice(text, "fr");
+      if (!(await reserveAudioChars(q, text.length))) return null;
+      const audio = await withVoiceSlot(() => voice(text, "fr"));
       if (audio.length < 200) return null;
       await mkdir(lectureDir(), { recursive: true });
       const tmp = `${file}.${randomUUID()}.tmp`;

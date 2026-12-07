@@ -2,6 +2,7 @@ import { audioResponse } from "@/lib/audio-response.ts";
 import { clientIp, createIpLimiter } from "@/lib/ip-limit.ts";
 import { getOrCreateLine, naturalVoice, parseGender } from "@/lib/lecture-audio.ts";
 import { radioLine } from "@/lib/radio.ts";
+import { db } from "@/lib/db";
 import { listActiveThemes } from "@/lib/data/themes";
 
 // Les phrases sont fixes et peu nombreuses ; la limite ne vise que la fabrication (les sons déjà faits sont servis sans compter).
@@ -18,9 +19,9 @@ export async function GET(request: Request) {
   const gender = parseGender(search.get("voix"));
   const text = radioLine(key, await listActiveThemes());
   if (!text) return new Response("Introuvable", { status: 404 });
-  let file = await getOrCreateLine(text, null, gender); // déjà fabriquée : servie sans compter
+  let file = await getOrCreateLine(db.query, text, null, gender); // déjà fabriquée : servie sans compter
   const voice = naturalVoice(gender);
-  if (!file && voice && perIp.allow(clientIp(request))) file = await getOrCreateLine(text, voice, gender);
+  if (!file && voice && perIp.allow(clientIp(request))) file = await getOrCreateLine(db.query, text, voice, gender);
   if (!file) return new Response("Voix naturelle indisponible", { status: 404 });
   return audioResponse(request, file, 86_400);
 }

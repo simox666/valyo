@@ -1164,4 +1164,15 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE post_audio ADD CONSTRAINT post_audio_post_kind_voice_key UNIQUE (post_id, kind, voice)`,
     ],
   },
+  {
+    id: "046_budget_audio",
+    statements: [
+      // Audit de sécurité du 7 décembre 2026 (A01) : compteur quotidien des caractères envoyés au service de voix,
+      // incrémenté avant chaque appel par une instruction atomique. Indépendant des fichiers gardés : un échec compte aussi.
+      `CREATE TABLE audio_budget (
+        day DATE PRIMARY KEY,
+        chars INTEGER NOT NULL CHECK (chars >= 0)
+      )`,
+    ],
+  },
 ];

@@ -21,8 +21,10 @@ export function createIpLimiter(max: number, windowMs: number, now: () => number
   };
 }
 
-/** Adresse du visiteur telle que transmise par l'hébergeur (premier élément de X-Forwarded-For). */
+/**
+ * Adresse du visiteur. `X-Real-IP` d'abord : c'est l'en-tête que l'hébergeur garantit ; le premier élément de
+ * `X-Forwarded-For`, lui, peut être fourni par le visiteur (audit du 7 décembre 2026).
+ */
 export function clientIp(request: Request): string | null {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || request.headers.get("x-real-ip")?.trim() || null;
+  return request.headers.get("x-real-ip")?.trim() || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
 }

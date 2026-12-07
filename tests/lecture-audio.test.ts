@@ -72,7 +72,8 @@ test("lecture audio : sans service, texte vide ou plafond atteint, rien n'est fa
   assert.deepEqual(await getOrCreateAudio(db.query, { postId, kind: "article", text: "Court.", lang: "fr" }, voice), { ok: false, reason: "vide" });
   const broken = async () => { throw new Error("panne"); };
   assert.deepEqual(await getOrCreateAudio(db.query, { postId, kind: "article", text: TEXT, lang: "fr" }, broken), { ok: false, reason: "service" });
-  process.env.VALYO_AUDIO_CARACTERES_PAR_JOUR = "150";
+  // La tentative en panne ci-dessus reste comptée dans le budget du jour : il reste la place d'une seule fabrication.
+  process.env.VALYO_AUDIO_CARACTERES_PAR_JOUR = String(spokenText(TEXT).length * 2 + 10);
   try {
     assert.ok((await getOrCreateAudio(db.query, { postId, kind: "article", text: TEXT, lang: "fr" }, voice)).ok);
     const other = await addPost(db);

@@ -20,7 +20,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
     "@electric-sql/pglite": "^0.5.16",
-    "fast-xml-parser": "^5.12.0",
+    "fast-xml-parser": "^5.12.1",
     "next": "^15.5.29",
     "pg": "^8.23.1",
     "react": "^19.0.0",
