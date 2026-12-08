@@ -33,6 +33,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     at("/"),
     at("/radio"),
+    at("/radio/tout"),
+    ...themes.map((t) => at(`/radio/${t.slug}`)),
     at("/salons"),
     at("/jeux"),
     at("/simulateurs"),

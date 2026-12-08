@@ -73,7 +73,7 @@ const Bars = () => (
 );
 
 /** En tête du fil : le bandeau de la radio, qui lance la station du filtre en cours. */
-export function RadioBanner({ name, theme, tracks, minutes }: Station & { minutes: number }) {
+export function RadioBanner({ name, theme, tracks, minutes, label = "L’actu à écouter" }: Station & { minutes: number; /** Petite ligne au-dessus du nom de la station. */ label?: string }) {
   const live = useOnAir() === name;
   if (tracks.length === 0) return null;
   return (
@@ -84,7 +84,7 @@ export function RadioBanner({ name, theme, tracks, minutes }: Station & { minute
           {live ? <Bars /> : <Play size={22} />}
         </span>
         <span className="min-w-0">
-          <span className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wide text-accent"><Antenna />{live ? "À l’antenne" : "L’actu à écouter"}</span>
+          <span className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wide text-accent"><Antenna />{live ? "À l’antenne" : label}</span>
           <span className="block truncate text-base font-semibold sm:text-lg">{name}</span>
           <span className="block truncate text-xs text-soft">{tracks.length} flash{tracks.length > 1 ? "s" : ""} · environ {minutes} min<span className="hidden sm:inline"> · à écouter les mains libres</span></span>
         </span>
@@ -294,7 +294,7 @@ export function RadioDock() {
       </button>
       <div className="min-w-0 flex-1" aria-live="polite">
         <p className="truncate font-mono text-[11px] uppercase tracking-wide text-white/70">
-          {station.name} · {ended ? "terminé" : `${index + 1} / ${station.tracks.length}`}{state === "loading" ? " · préparation…" : deviceVoice ? " · voix de l’appareil" : ""}
+          <Link href={`/radio/${station.theme?.slug ?? "tout"}`} className="hover:text-white hover:underline" title="La page de cette station">{station.name}</Link> · {ended ? "terminé" : `${index + 1} / ${station.tracks.length}`}{state === "loading" ? " · préparation…" : deviceVoice ? " · voix de l’appareil" : ""}
         </p>
         {ended
           ? <p className="truncate text-sm font-semibold">Vous avez tout écouté.</p>

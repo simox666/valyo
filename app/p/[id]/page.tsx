@@ -8,7 +8,10 @@ import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { listComments } from "@/lib/data/comments";
 import { publishedRecapItems } from "@/lib/data/editorial";
-import { getPost } from "@/lib/data/posts";
+import { FEED_PAGE, getPost, listFeed } from "@/lib/data/posts";
+import { getThemeBySlug } from "@/lib/data/themes";
+import { RadioBanner } from "@/components/Radio";
+import { stationMinutes, stationTracks } from "@/lib/radio-stations.ts";
 import { PostRooms } from "@/components/PostRooms";
 import { RecapArticle } from "@/components/RecapArticle";
 import { ReportButton } from "@/components/ReportButton";
@@ -87,6 +90,17 @@ export default async function PostPage({ params }: { params: Params }) {
     getSyntheses(db.query, [post.id]),
     relaySummaries(db.query, [post.id], user?.id ?? null),
   ]);
+  // La station du thème de l'article (articles de presse publiés seulement) : les plus récents, celui-ci exclu.
+  let station: { theme: { slug: string; name: string }; tracks: ReturnType<typeof stationTracks> } | null = null;
+  if (post.sourceName && post.status === "published" && post.themes[0]) {
+    const theme = await getThemeBySlug(post.themes[0].slug);
+    if (theme) {
+      const feed = await listFeed({ view: "recent", viewerId: user?.id, themeId: theme.id, limit: FEED_PAGE });
+      const others = feed.posts.filter((p) => p.id !== post.id);
+      const tracks = stationTracks(others, await getSyntheses(db.query, others.map((p) => p.id)));
+      if (tracks.length > 0) station = { theme: { slug: theme.slug, name: theme.name }, tracks };
+    }
+  }
   const relay = relayMap.get(post.id)!;
   const roomHref = `/salons/nouveau?post=${post.id}`;
   const roomCount = (await linkedRooms(db.query, [post.id], user?.id ?? null)).get(post.id)?.length ?? 0;
@@ -258,6 +272,9 @@ export default async function PostPage({ params }: { params: Params }) {
           </span>
         </div>
       </article>
+
+      {/* Après un article de presse : la radio de son thème, pour continuer à l'écoute. */}
+      {station && <RadioBanner label="Continuer à l’écoute" name={`Radio ${station.theme.name}`} theme={station.theme} tracks={station.tracks} minutes={stationMinutes(station.tracks.length)} />}
 
       {!user && post.status === "published" && <JoinCard next={`/p/${post.id}`} />}
 

@@ -8,6 +8,7 @@ import { getSyntheses } from "@/lib/actus/synthesis.ts";
 import { stationMinutes, stationTracks } from "@/lib/radio-stations.ts";
 import { StationCard } from "@/components/Radio";
 import { ThemeTile } from "@/components/ThemeTile";
+import { ShareButton } from "@/components/ShareButton";
 
 export const metadata: Metadata = {
   title: "Radio",
@@ -40,6 +41,10 @@ export default async function RadioPage() {
       </header>
 
       <StationCard lead name="Radio Tout" theme={null} tracks={all} minutes={stationMinutes(all.length)} />
+      <div className="!mt-2 flex items-center justify-between gap-2 text-xs">
+        <Link href="/radio/tout" className="px-1 text-muted hover:text-accent hover:underline">Programme de Radio Tout →</Link>
+        <ShareButton path="/radio" title="Radio Valyo : l’actu tech et sciences à écouter" />
+      </div>
 
       <section aria-labelledby="stations-themes">
         <h2 id="stations-themes" className="label-mono">Une station par thème</h2>
@@ -49,6 +54,7 @@ export default async function RadioPage() {
               <StationCard name={`Radio ${s.theme.name}`} theme={s.theme} tracks={s.tracks} minutes={stationMinutes(s.tracks.length)}>
                 <ThemeTile slug={s.theme.slug} name={s.theme.name} size="md" />
               </StationCard>
+              <Link href={`/radio/${s.theme.slug}`} className="mt-1 inline-block px-1 text-xs text-muted hover:text-accent hover:underline">Programme et lien à partager →</Link>
             </li>
           ))}
         </ul>
