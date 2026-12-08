@@ -32,6 +32,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ]);
   return [
     at("/"),
+    at("/radio"),
     at("/salons"),
     at("/jeux"),
     at("/simulateurs"),

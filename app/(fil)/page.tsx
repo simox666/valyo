@@ -16,8 +16,8 @@ import { PostCard } from "@/components/PostCard";
 import { trendingPosts } from "@/lib/social/trending.ts";
 import { ThemeNav } from "@/components/ThemeNav";
 import { QuickComposer } from "@/components/QuickComposer";
-import { RadioButton } from "@/components/Radio";
-import { flashSpeech } from "@/lib/lecture.ts";
+import { RadioBanner } from "@/components/Radio";
+import { stationMinutes, stationTracks } from "@/lib/radio-stations.ts";
 import { Avatar } from "@/components/Avatar";
 import { getSyntheses } from "@/lib/actus/synthesis.ts";
 import { JsonLd, PUBLISHER, SITE_URL } from "@/components/JsonLd";
@@ -92,11 +92,7 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
   const viewer = { signedIn, canReact: Boolean(signedIn && user?.status === "active") };
 
   // Liste d'écoute de la radio : articles de presse seulement (un texte de membre n'est jamais envoyé au service de voix).
-  const radioTracks = posts.filter((p) => p.sourceName).map((p) => ({
-    id: p.id, title: p.title, source: p.sourceName!,
-    theme: p.themes[0] ? { slug: p.themes[0].slug, name: p.themes[0].name } : null,
-    text: flashSpeech({ title: p.title, sourceName: p.sourceName!, body: p.body }, syntheses.get(p.id)?.status === "ready" ? (syntheses.get(p.id) as { content: { essentiel: string } }).content.essentiel : null),
-  }));
+  const radioTracks = stationTracks(posts, syntheses);
   const latestByTheme = new Map(latestRows.map((r) => [r.theme_id, new Date(r.latest).toISOString()]));
   return (
     <div className="wide-page">
@@ -129,6 +125,9 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
         mineCount={myThemes.length}
         tiles={orderedThemes.map((t) => ({ slug: t.slug, name: t.name, href: feedHref({ vue, theme: t.slug }), mine: myThemeIds.includes(t.id), latest: latestByTheme.get(t.id) ?? null }))}
       />
+
+      {/* La radio, mise en avant : les articles de presse affichés, lus à la suite. La station suit le thème choisi. */}
+      <RadioBanner name={theme ? `Radio ${theme.name}` : "Radio Tout"} theme={theme ? { slug: theme.slug, name: theme.name } : null} tracks={radioTracks} minutes={stationMinutes(radioTracks.length)} />
 
       {signedIn ? (
         <QuickComposer
@@ -176,8 +175,6 @@ export default async function FeedPage({ searchParams }: { searchParams: SearchP
             {label}
           </Link>
         ))}
-        {/* La radio : les articles de presse affichés, lus à la suite. */}
-        <RadioButton name={theme ? `Radio ${theme.name}` : "Radio Tout"} theme={theme ? { slug: theme.slug, name: theme.name } : null} tracks={radioTracks} />
       </nav>
 
 

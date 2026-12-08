@@ -4,7 +4,7 @@
 // chacun (la source, le titre, l'essentiel), habillés comme une antenne : annonce de la station à
 // l'ouverture, phrase de liaison entre deux articles, mot de fin (lib/radio.ts). « Radio Tout » ou « Radio <thème> » selon le filtre du fil.
 //
-// Deux composants : RadioButton, dans le fil, envoie sa liste d'écoute ; RadioDock, posé une fois dans
+// RadioBanner (en tête du fil) et StationCard (page /radio) envoient leur liste d'écoute ; RadioDock, posé une fois dans
 // la mise en page, joue et reste en place quand on change de page. Voix naturelle du serveur ; si elle
 // n'est pas disponible pour un article (plafond atteint, service en panne), la voix de l'appareil prend
 // le relais pour celui-là. Les articles déjà écoutés sont retenus sur l'appareil pour reprendre aux nouveaux.
@@ -49,14 +49,73 @@ function markHeard(id: string) {
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
 const Antenna = () => <svg {...ICON}><circle cx="12" cy="12" r="2" /><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2" /></svg>;
 
-/** Dans le fil : lance la radio sur les articles affichés. */
-export function RadioButton({ name, theme, tracks }: Station) {
+const ON_AIR = "valyo:radio-antenne";
+let onAir: string | null = null; // la station en cours, pour une carte affichée après le lancement
+
+/** Nom de la station à l'antenne, ou null. */
+function useOnAir(): string | null {
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    const sync = () => setName(onAir);
+    sync();
+    window.addEventListener(ON_AIR, sync);
+    return () => window.removeEventListener(ON_AIR, sync);
+  }, []);
+  return name;
+}
+
+const launch = (station: Station) => window.dispatchEvent(new CustomEvent<Station>(START, { detail: station }));
+const Play = ({ size = 18 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>;
+const Bars = () => (
+  <span aria-hidden className="flex h-4 items-end gap-[3px]">
+    {[0, 1, 2].map((i) => <span key={i} className="w-[3px] animate-pulse rounded-sm bg-current" style={{ height: `${[60, 100, 75][i]}%`, animationDelay: `${i * 180}ms` }} />)}
+  </span>
+);
+
+/** En tête du fil : le bandeau de la radio, qui lance la station du filtre en cours. */
+export function RadioBanner({ name, theme, tracks, minutes }: Station & { minutes: number }) {
+  const live = useOnAir() === name;
   if (tracks.length === 0) return null;
   return (
-    <button type="button" onClick={() => window.dispatchEvent(new CustomEvent<Station>(START, { detail: { name, theme, tracks } }))}
-      className="ml-auto inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold text-accent ring-1 ring-accent-line transition hover:bg-accent-soft"
-      title={`Écouter les ${tracks.length} articles à la suite`}>
-      <Antenna />{name}
+    <section aria-label="La radio de Valyo" className="flex items-center gap-3 rounded-card bg-accent-soft p-3 text-ink ring-1 ring-accent-line sm:p-4">
+      <button type="button" onClick={() => launch({ name, theme, tracks })} aria-label={`Écouter ${name}`}
+        className="group flex min-w-0 flex-1 items-center gap-3 text-left">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-white transition group-hover:scale-105">
+          {live ? <Bars /> : <Play size={22} />}
+        </span>
+        <span className="min-w-0">
+          <span className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wide text-accent"><Antenna />{live ? "À l’antenne" : "L’actu à écouter"}</span>
+          <span className="block truncate text-base font-semibold sm:text-lg">{name}</span>
+          <span className="block truncate text-xs text-soft">{tracks.length} flash{tracks.length > 1 ? "s" : ""} · environ {minutes} min<span className="hidden sm:inline"> · à écouter les mains libres</span></span>
+        </span>
+      </button>
+      <Link href="/radio" className="shrink-0 rounded-lg px-2.5 py-2 text-xs font-semibold text-accent ring-1 ring-accent-line hover:bg-white sm:text-sm">Stations<span className="hidden sm:inline"> par thème</span></Link>
+    </section>
+  );
+}
+
+/** Page /radio : une station, lancée d'un toucher. `lead` : la grande carte de la radio tous thèmes. */
+export function StationCard({ name, theme, tracks, minutes, lead = false, children }: Station & { minutes: number; lead?: boolean; children?: React.ReactNode }) {
+  const live = useOnAir() === name;
+  const empty = tracks.length === 0;
+  const skin = lead ? "bg-ink text-white" : `bg-white text-ink ring-1 ${live ? "ring-accent" : "ring-line hover:ring-accent"}`;
+  const soft = lead ? "text-white/70" : "text-muted";
+  return (
+    <button type="button" disabled={empty} onClick={() => launch({ name, theme, tracks })} aria-label={empty ? `${name} : rien à écouter pour l’instant` : `Écouter ${name}`}
+      className={`group flex w-full items-center gap-3 rounded-card p-3.5 text-left transition disabled:opacity-60 ${lead ? "sm:p-5" : ""} ${skin}`}>
+      {children}
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate font-semibold ${lead ? "text-lg sm:text-xl" : "text-[15px]"}`}>{name}</span>
+        <span className={`block truncate text-xs ${soft}`}>
+          {empty ? "Rien à écouter pour l’instant" : live ? "À l’antenne" : `${tracks.length} flash${tracks.length > 1 ? "s" : ""} · environ ${minutes} min`}
+        </span>
+        {!empty && <span className={`mt-1 block truncate text-xs ${soft}`}>{lead ? "À la une : " : ""}{tracks[0].title}</span>}
+      </span>
+      {!empty && (
+        <span className={`flex shrink-0 items-center justify-center rounded-full bg-accent text-white transition group-hover:scale-105 ${lead ? "h-14 w-14" : "h-10 w-10"}`}>
+          {live ? <Bars /> : <Play size={lead ? 24 : 18} />}
+        </span>
+      )}
     </button>
   );
 }
@@ -72,6 +131,10 @@ export function RadioDock() {
   const run = useRef(0); // invalide les rappels d'une piste quittée
   const live = useRef<{ station: Station | null; index: number }>({ station: null, index: 0 });
   live.current = { station, index };
+  useEffect(() => {
+    onAir = station && state !== "ended" ? station.name : null;
+    window.dispatchEvent(new Event(ON_AIR));
+  }, [station, state]);
 
   const stopSpeech = () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); };
 

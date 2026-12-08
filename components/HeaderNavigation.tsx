@@ -52,6 +52,7 @@ export function HeaderNavigation({ user, initialUnread, initialMessages }: {
   // `gap` : un peu d'air avant l'entrée, pour séparer les groupes (échanger, mon réseau, jouer, moi).
   const items: { href: string; label: string; icon: React.ReactNode; badge?: number; show: boolean; gap?: boolean }[] = [
     { href: "/", label: "Fil", icon: ICONS.home, show: true },
+    { href: "/radio", label: "Radio", icon: ICONS.radio, show: true },
     { href: "/salons", label: "Salons", icon: ICONS.rooms, show: true },
     { href: "/messages", label: "Messages", icon: ICONS.messages, badge: messages, show: Boolean(user?.onboarded) },
     { href: followHref, label: "Mon réseau", icon: ICONS.people, show: Boolean(user?.onboarded), gap: true },
@@ -111,6 +112,11 @@ export function HeaderNavigation({ user, initialUnread, initialMessages }: {
     <div className="flex h-14 items-center gap-1.5 px-4">
       <div className="flex-1"><Logo /></div>
       {/* Visiteur : recherche et jeux sont dans les onglets du bas ; seuls les simulateurs ont besoin d'un accès ici. */}
+      {!user?.onboarded && (
+        <Link href="/radio" aria-label="Radio" aria-current={active("/radio") ? "page" : undefined} className="flex h-10 w-10 items-center justify-center rounded-lg bg-white text-ink ring-1 ring-line">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{ICONS.radio}</svg>
+        </Link>
+      )}
       {!user?.onboarded && (
         <Link href="/simulateurs" aria-label="Simulateurs" aria-current={active("/simulateurs") ? "page" : undefined} className="flex h-10 w-10 items-center justify-center rounded-lg bg-white text-ink ring-1 ring-line">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{ICONS.sim}</svg>
@@ -205,6 +211,7 @@ function AccountMenu({ user, pathname }: { user: { handle: string | null; displa
 }
 
 const ICONS = {
+  radio: <><circle cx="12" cy="12" r="2" /><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2" /></>,
   home: <path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z" />,
   explore: <><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></>,
   rooms: <><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" /><path d="M19 9h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v2l-3-2h-4" /></>,
