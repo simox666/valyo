@@ -64,8 +64,18 @@ final class Browser: NSObject, ObservableObject {
         webView.load(URLRequest(url: webView.url ?? lastRequested))
     }
 
+    /// Tirer pour rafraîchir : on demande au site de recharger ses données sans recharger la page,
+    /// pour ne pas couper la radio en cours. Si la page ne sait pas le faire, rechargement complet.
     @objc private func pulledToRefresh() {
-        webView.reload()
+        let script = "typeof window.valyoActualiser === 'function' ? (window.valyoActualiser(), true) : false"
+        webView.evaluateJavaScript(script) { [weak self] result, _ in
+            guard let self else { return }
+            if result as? Bool == true {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self.webView.scrollView.refreshControl?.endRefreshing() }
+            } else {
+                self.webView.reload()
+            }
+        }
     }
 
     private func presenter() -> UIViewController? {
