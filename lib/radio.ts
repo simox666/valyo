@@ -31,6 +31,11 @@ export function introLine(theme: RadioTheme | null, evening: boolean): RadioLine
   return { key: `intro-${theme?.slug ?? RADIO_ALL}-${evening ? "soir" : "jour"}`, text: `${hello}, vous écoutez ${stationName(theme)}, sur Valyo. ${programme} C’est parti.` };
 }
 
+/** Reprise : l'auditeur revient sur une station qu'il a déjà écoutée en partie. */
+export function resumeLine(theme: RadioTheme | null): RadioLine {
+  return { key: `reprise-${theme?.slug ?? RADIO_ALL}`, text: `Vous retrouvez ${stationName(theme)}, sur Valyo. Voici ce que vous n’avez pas encore entendu.` };
+}
+
 /**
  * Liaison avant l'article de rang `position` : la rubrique est annoncée quand elle change
  * (`section`), sinon une courte relance, différente d'un article au suivant.
@@ -53,6 +58,8 @@ export function radioLine(key: string, themes: readonly RadioTheme[]): string | 
   const theme = (slug: string) => (slug === RADIO_ALL ? null : themes.find((t) => t.slug === slug));
   let m = /^intro-([a-z0-9-]{1,60})-(jour|soir)$/.exec(key);
   if (m) { const t = theme(m[1]); return t === undefined ? null : introLine(t, m[2] === "soir").text; }
+  m = /^reprise-([a-z0-9-]{1,60})$/.exec(key);
+  if (m) { const t = theme(m[1]); return t === undefined ? null : resumeLine(t).text; }
   m = /^fin-([a-z0-9-]{1,60})$/.exec(key);
   if (m) { const t = theme(m[1]); return t === undefined ? null : outroLine(t).text; }
   m = /^rubrique-([a-z0-9-]{1,60})-(\d)$/.exec(key);

@@ -13,7 +13,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { speechChunks } from "@/lib/lecture.ts";
 import { otherVoice, readVoice, writeVoice, withVoice, VOICE_EVENT, type VoiceChoice } from "@/lib/voix-pref.ts";
-import { introLine, linkLine, outroLine, type RadioLine, type RadioTheme } from "@/lib/radio.ts";
+import { introLine, linkLine, outroLine, resumeLine, type RadioLine, type RadioTheme } from "@/lib/radio.ts";
 
 export interface RadioTrack {
   id: string;
@@ -49,6 +49,8 @@ function markHeard(id: string) {
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
 const Antenna = () => <svg {...ICON}><circle cx="12" cy="12" r="2" /><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2" /></svg>;
 
+const unheard = (tracks: RadioTrack[]) => { const heard = new Set(readHeard()); return tracks.filter((t) => !heard.has(t.id)); };
+
 const ON_AIR = "valyo:radio-antenne";
 let onAir: string | null = null; // la station en cours, pour une carte affichée après le lancement
 
@@ -64,6 +66,19 @@ function useOnAir(): string | null {
   return name;
 }
 
+/** Nombre d'articles pas encore écoutés quand l'auditeur a déjà entamé la station ; null sinon. */
+function useRemaining(tracks: RadioTrack[]): number | null {
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    const sync = () => { const n = unheard(tracks).length; setLeft(n > 0 && n < tracks.length ? n : null); };
+    sync();
+    window.addEventListener(ON_AIR, sync);
+    return () => window.removeEventListener(ON_AIR, sync);
+  }, [tracks]);
+  return left;
+}
+const count = (n: number, left: number | null) => left ? `Reprendre : ${left} flash${left > 1 ? "s" : ""} à écouter` : `${n} flash${n > 1 ? "s" : ""}`;
+
 const launch = (station: Station) => window.dispatchEvent(new CustomEvent<Station>(START, { detail: station }));
 const Play = ({ size = 18 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>;
 const Bars = () => (
@@ -75,6 +90,7 @@ const Bars = () => (
 /** En tête du fil : le bandeau de la radio, qui lance la station du filtre en cours. */
 export function RadioBanner({ name, theme, tracks, minutes, label = "L’actu à écouter" }: Station & { minutes: number; /** Petite ligne au-dessus du nom de la station. */ label?: string }) {
   const live = useOnAir() === name;
+  const left = useRemaining(tracks);
   if (tracks.length === 0) return null;
   return (
     <section aria-label="La radio de Valyo" className="flex items-center gap-3 rounded-card bg-accent-soft p-3 text-ink ring-1 ring-accent-line sm:p-4">
@@ -86,7 +102,7 @@ export function RadioBanner({ name, theme, tracks, minutes, label = "L’actu à
         <span className="min-w-0">
           <span className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wide text-accent"><Antenna />{live ? "À l’antenne" : label}</span>
           <span className="block truncate text-base font-semibold sm:text-lg">{name}</span>
-          <span className="block truncate text-xs text-soft">{tracks.length} flash{tracks.length > 1 ? "s" : ""} · environ {minutes} min<span className="hidden sm:inline"> · à écouter les mains libres</span></span>
+          <span className="block truncate text-xs text-soft">{count(tracks.length, left)}{!left && ` · environ ${minutes} min`}<span className="hidden sm:inline"> · à écouter les mains libres</span></span>
         </span>
       </button>
       <Link href="/radio" className="shrink-0 rounded-lg px-2.5 py-2 text-xs font-semibold text-accent ring-1 ring-accent-line hover:bg-white sm:text-sm">Stations<span className="hidden sm:inline"> par thème</span></Link>
@@ -97,6 +113,7 @@ export function RadioBanner({ name, theme, tracks, minutes, label = "L’actu à
 /** Page /radio : une station, lancée d'un toucher. `lead` : la grande carte de la radio tous thèmes. */
 export function StationCard({ name, theme, tracks, minutes, lead = false, children }: Station & { minutes: number; lead?: boolean; children?: React.ReactNode }) {
   const live = useOnAir() === name;
+  const left = useRemaining(tracks);
   const empty = tracks.length === 0;
   const skin = lead ? "bg-ink text-white" : `bg-white text-ink ring-1 ${live ? "ring-accent" : "ring-line hover:ring-accent"}`;
   const soft = lead ? "text-white/70" : "text-muted";
@@ -107,7 +124,7 @@ export function StationCard({ name, theme, tracks, minutes, lead = false, childr
       <span className="min-w-0 flex-1">
         <span className={`block truncate font-semibold ${lead ? "text-lg sm:text-xl" : "text-[15px]"}`}>{name}</span>
         <span className={`block truncate text-xs ${soft}`}>
-          {empty ? "Rien à écouter pour l’instant" : live ? "À l’antenne" : `${tracks.length} flash${tracks.length > 1 ? "s" : ""} · environ ${minutes} min`}
+          {empty ? "Rien à écouter pour l’instant" : live ? "À l’antenne" : left ? count(tracks.length, left) : `${count(tracks.length, null)} · environ ${minutes} min`}
         </span>
         {!empty && <span className={`mt-1 block truncate text-xs ${soft}`}>{lead ? "À la une : " : ""}{tracks[0].title}</span>}
       </span>
@@ -140,7 +157,8 @@ export function RadioDock() {
 
   // Phrase de l'animateur avant l'article `at` : l'annonce de la station à l'ouverture, sinon une liaison
   // (la rubrique quand elle change, sur la radio tous thèmes).
-  function leadFor(next: Station, at: number, opening: boolean): RadioLine | null {
+  function leadFor(next: Station, at: number, opening: boolean | "reprise"): RadioLine | null {
+    if (opening === "reprise") return resumeLine(next.theme);
     if (opening) return introLine(next.theme, new Date().getHours() >= 18 || new Date().getHours() < 5);
     if (at <= 0 || at >= next.tracks.length) return null;
     const section = next.tracks[at].theme;
@@ -152,7 +170,7 @@ export function RadioDock() {
    * Joue l'article `at`. `lead` : "ouverture" fait précéder l'annonce de la station, "liaison" une phrase
    * d'enchaînement ; rien quand l'auditeur saute lui-même d'un article à l'autre.
    */
-  function play(next: Station, at: number, lead: "ouverture" | "liaison" | null = null) {
+  function play(next: Station, at: number, lead: "ouverture" | "reprise" | "liaison" | null = null) {
     const mine = ++run.current;
     stopSpeech();
     setStation(next); setDeviceVoice(false);
@@ -216,15 +234,23 @@ export function RadioDock() {
         if (following) warm(flashUrl(following.id));
       }, () => { markHeard(track.id); play(next, at + 1, "liaison"); });
     };
-    const line = lead ? leadFor(next, at, lead === "ouverture") : null;
+    const line = lead ? leadFor(next, at, lead === "reprise" ? "reprise" : lead === "ouverture") : null;
     if (line) sound(lineUrl(line.key), line.text, () => warm(flashUrl(track.id)), flash);
     else flash();
 
     if ("mediaSession" in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: track.title, artist: track.source, album: next.name });
-      navigator.mediaSession.setActionHandler("nexttrack", () => play(next, at + 1));
+      navigator.mediaSession.setActionHandler("nexttrack", () => { markHeard(track.id); play(next, at + 1); });
       navigator.mediaSession.setActionHandler("previoustrack", () => play(next, Math.max(0, at - 1)));
     }
+  }
+
+  // L'auditeur passe lui-même à la suite : l'article sauté ne reviendra pas à la reprise.
+  function skip() {
+    const { station: s, index: i } = live.current;
+    if (!s) return;
+    if (s.tracks[i]) markHeard(s.tracks[i].id);
+    play(s, i + 1);
   }
 
   // Changement de voix : l'article en cours reprend au début avec l'autre voix.
@@ -260,9 +286,12 @@ export function RadioDock() {
     const start = (event: Event) => {
       const next = (event as CustomEvent<Station>).detail;
       // On reprend au premier article pas encore écouté ; si tout l'a été, on repart du début.
-      const heard = new Set(readHeard());
-      const first = next.tracks.findIndex((t) => !heard.has(t.id));
-      play(next, first < 0 ? 0 : first, "ouverture");
+      // Reprise : seuls les articles pas encore écoutés, les plus récents d'abord — les nouveautés arrivées
+      // depuis la dernière écoute passent donc en premier, et rien de déjà entendu n'est rejoué.
+      // Rien d'écouté, ou tout écouté : la station entière, depuis le début.
+      const fresh = unheard(next.tracks);
+      const resuming = fresh.length > 0 && fresh.length < next.tracks.length;
+      play(resuming ? { ...next, tracks: fresh } : next, 0, resuming ? "reprise" : "ouverture");
     };
     const other = (event: Event) => {
       if ((event as CustomEvent<string>).detail === DOCK_ID || !live.current.station) return;
@@ -310,7 +339,7 @@ export function RadioDock() {
         )}
       </div>
       <button type="button" onClick={() => play(station, index - 1)} disabled={ended || index === 0} aria-label="Article précédent" className={button}><svg {...ICON}><path d="M18 6v12L9 12zM6 6v12" /></svg></button>
-      <button type="button" onClick={() => play(station, index + 1)} disabled={ended} aria-label="Article suivant" className={button}><svg {...ICON}><path d="M6 6v12l9-6zM18 6v12" /></svg></button>
+      <button type="button" onClick={skip} disabled={ended} aria-label="Article suivant" className={button}><svg {...ICON}><path d="M6 6v12l9-6zM18 6v12" /></svg></button>
       <button type="button" onClick={close} aria-label="Fermer la radio" className={button}><svg {...ICON}><path d="M6 6l12 12M18 6 6 18" /></svg></button>
     </section>
   );
