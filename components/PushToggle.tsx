@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { APP_PUSH_EVENT, askApp, inApp, mutedInApp, registerAppToken, unregisterAppToken, type AppPushDetail } from "@/lib/app-push.ts";
 
 // Activation des notifications push sur CET appareil. L'abonnement appartient au navigateur :
 // il faut l'activer sur chaque appareil où l'on veut être prévenu.
 
-type State = "loading" | "unsupported" | "ios-install" | "denied" | "off" | "on";
+type State = "loading" | "unsupported" | "ios-install" | "denied" | "off" | "on" | "app-denied" | "app-later";
 
 function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   const padded = (base64url + "=".repeat((4 - (base64url.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
@@ -18,6 +19,7 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 /** Désabonne cet appareil, côté serveur puis côté navigateur. Sans effet s'il n'était pas abonné. */
 export async function unsubscribeThisDevice(): Promise<void> {
   try {
+    if (inApp()) return unregisterAppToken(false);
     if (!("serviceWorker" in navigator)) return;
     const registration = await navigator.serviceWorker.getRegistration("/");
     const subscription = await registration?.pushManager?.getSubscription();
@@ -32,8 +34,29 @@ export function PushToggle() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [testNote, setTestNote] = useState("");
+  const wanted = useRef(false); // l'utilisateur vient de toucher « Activer » dans l'app
+
+  // Dans l'app iPhone, c'est l'app qui demande l'autorisation et fournit le jeton de l'appareil.
+  useEffect(() => {
+    if (!inApp()) return;
+    const onPush = async (event: Event) => {
+      const detail = (event as CustomEvent<AppPushDetail>).detail;
+      if (!detail) return;
+      if (detail.etat === "denied") return setState("app-denied");
+      if (detail.etat === "indisponible") return setState("app-later");
+      if (detail.etat === "off" || mutedInApp() && !wanted.current) return setState("off");
+      const saved = await registerAppToken(detail);
+      wanted.current = false;
+      setBusy(false);
+      if (saved) setState("on"); else { setState("off"); setError("L’activation n’a pas abouti. Réessayez dans un instant."); }
+    };
+    window.addEventListener(APP_PUSH_EVENT, onPush);
+    askApp("etat");
+    return () => window.removeEventListener(APP_PUSH_EVENT, onPush);
+  }, []);
 
   useEffect(() => {
+    if (inApp()) return;
     (async () => {
       const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
       if (!supported) {
@@ -52,6 +75,7 @@ export function PushToggle() {
   async function enable() {
     setBusy(true);
     setError("");
+    if (inApp()) { wanted.current = true; askApp("activer"); setTimeout(() => setBusy(false), 4000); return; }
     try {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") { setState(permission === "denied" ? "denied" : "off"); return; }
@@ -89,7 +113,7 @@ export function PushToggle() {
 
   async function disable() {
     setBusy(true);
-    await unsubscribeThisDevice();
+    if (inApp()) await unregisterAppToken(true); else await unsubscribeThisDevice();
     setState("off");
     setBusy(false);
   }
@@ -121,6 +145,8 @@ export function PushToggle() {
           ensuite Valyo depuis cette icône et revenez ici pour activer les notifications.
         </p>
       )}
+      {state === "app-denied" && <p className="mt-2 text-sm leading-relaxed text-soft">Les notifications sont refusées pour Valyo sur cet iPhone. Autorisez-les dans <strong>Réglages → Notifications → Valyo</strong>, puis revenez ici.</p>}
+      {state === "app-later" && <p className="mt-2 text-sm leading-relaxed text-soft">Les notifications ne sont pas disponibles dans cette version de l’app.</p>}
       {state === "unsupported" && <p className="mt-2 text-sm leading-relaxed text-soft">Ce navigateur ne permet pas les notifications push.</p>}
       {error && <p className="error-text">{error}</p>}
     </section>

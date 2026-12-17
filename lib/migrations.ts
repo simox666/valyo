@@ -1175,4 +1175,18 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    id: "047_app_iphone",
+    statements: [
+      // App iPhone (17 décembre 2026) : un jeton Apple par appareil où le membre a activé les notifications.
+      // `sandbox` : version d'essai installée depuis Xcode (le service d'Apple n'est pas le même que pour la version publiée).
+      `CREATE TABLE apns_devices (
+        token TEXT PRIMARY KEY CHECK (token ~ '^[0-9a-f]{64,200}$'),
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        sandbox BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      `CREATE INDEX apns_devices_user ON apns_devices (user_id)`,
+    ],
+  },
 ];

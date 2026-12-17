@@ -12,6 +12,8 @@ struct ExternalLink: Identifiable {
 }
 
 final class Browser: NSObject, ObservableObject {
+    /// Un seul navigateur pour toute l'app : l'écran, les liens universels et les notifications s'adressent au même.
+    static let shared = Browser()
     static let home = URL(string: "https://www.valyo.si/")!
     /// Les seuls hôtes affichés dans l'app.
     static let hosts: Set<String> = ["www.valyo.si", "valyo.si"]
@@ -22,7 +24,7 @@ final class Browser: NSObject, ObservableObject {
     let webView: WKWebView
     private var lastRequested = Browser.home
 
-    override init() {
+    private override init() {
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
         // La radio enchaîne les articles sans nouveau toucher.
@@ -30,8 +32,11 @@ final class Browser: NSObject, ObservableObject {
         // Ajouté à l'identité du navigateur : le site peut reconnaître l'app.
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         configuration.applicationNameForUserAgent = "ValyoApp/\(version)"
+        let bridge = PushBridge()
+        configuration.userContentController.add(bridge, name: "valyo")
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
+        bridge.browser = self
 
         webView.navigationDelegate = self
         webView.uiDelegate = self

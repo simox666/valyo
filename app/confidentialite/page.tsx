@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 const EXPLOITANT = "M2S Consulting";
 const CONTACT = "rgpd@valyo.si";
 
-const MAJ = "30 novembre 2026";
+const MAJ = "17 décembre 2026";
 
 export default function PrivacyPage() {
   return (
@@ -44,7 +44,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>L’abonnement aux notifications push</strong>, uniquement si vous les activez sur un appareil : l’adresse technique que le
-          service de notification de votre navigateur (Apple, Google ou Mozilla) attribue à cet appareil. Elle est supprimée quand vous
+          service de notification de votre navigateur (Apple, Google ou Mozilla) attribue à cet appareil, ou celle qu’Apple attribue à l’app Valyo sur votre iPhone. Elle est supprimée quand vous
           désactivez les notifications, à la déconnexion et à la suppression du compte. Base : votre consentement.
         </li>
         <li>
@@ -108,7 +108,7 @@ export default function PrivacyPage() {
           les membres sont lues par la voix de votre propre appareil, sans rien envoyer.
         </li>
         <li>
-          <strong>Le service de notification de votre navigateur</strong> (Apple, Google ou Mozilla), si vous activez les notifications
+          <strong>Le service de notification de votre navigateur ou de l’app iPhone</strong> (Apple, Google ou Mozilla), si vous activez les notifications
           push : il achemine jusqu’à votre appareil un message chiffré indiquant qui vous a écrit ou répondu et où. Le contenu des messages
           privés n’y figure jamais.
         </li>

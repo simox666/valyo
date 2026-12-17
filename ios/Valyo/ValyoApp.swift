@@ -1,14 +1,15 @@
 // Valyo pour iPhone : une enveloppe native autour du site (https://www.valyo.si).
 // Le site reste la seule base de code du produit ; l'app lui apporte ce que Safari ne donne pas :
 // la radio qui continue écran verrouillé, les liens de connexion qui s'ouvrent dans l'app,
-// une vraie icône, et (étape suivante) les notifications.
+// une vraie icône, et les notifications (Notifications.swift).
 
 import AVFoundation
 import SwiftUI
 
 @main
 struct ValyoApp: App {
-    @StateObject private var browser = Browser()
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var browser = Browser.shared
 
     init() {
         // Catégorie « lecture » : le son de la radio ne suit pas le bouton silencieux et continue en arrière-plan.

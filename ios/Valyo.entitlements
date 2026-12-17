@@ -2,6 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Notifications : Xcode remplace « development » par « production » pour une version envoyée à Apple. -->
+	<key>aps-environment</key>
+	<string>development</string>
 	<!-- Liens universels : le lien de connexion reçu par e-mail s'ouvre dans l'app, pas dans Safari. -->
 	<key>com.apple.developer.associated-domains</key>
 	<array>

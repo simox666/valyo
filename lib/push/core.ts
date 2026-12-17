@@ -57,6 +57,27 @@ export async function subscriptionsOf(q: Query, userIds: string[]): Promise<{ us
   return q(`SELECT user_id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ANY($1::uuid[])`, [userIds]);
 }
 
+// App iPhone : le jeton qu'Apple attribue à l'app sur un appareil (hexadécimal). Mêmes règles que pour un navigateur.
+export const APNS_TOKEN = /^[0-9a-f]{64,200}$/;
+
+export async function saveApnsDevice(q: Query, userId: string, token: string, sandbox: boolean): Promise<void> {
+  await q(
+    `INSERT INTO apns_devices (token, user_id, sandbox) VALUES ($1, $2, $3)
+     ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, sandbox = EXCLUDED.sandbox`,
+    [token, userId, sandbox],
+  );
+}
+
+export async function removeApnsDevice(q: Query, token: string, userId?: string): Promise<void> {
+  if (userId) await q(`DELETE FROM apns_devices WHERE token = $1 AND user_id = $2`, [token, userId]);
+  else await q(`DELETE FROM apns_devices WHERE token = $1`, [token]);
+}
+
+export async function apnsDevicesOf(q: Query, userIds: string[]): Promise<{ user_id: string; token: string; sandbox: boolean }[]> {
+  if (!userIds.length) return [];
+  return q(`SELECT user_id, token, sandbox FROM apns_devices WHERE user_id = ANY($1::uuid[])`, [userIds]);
+}
+
 // Au-delà de ce délai (redémarrage, panne), on n'envoie plus : un push en retard d'une heure dérange sans servir.
 const FRESH = `interval '30 minutes'`;
 const BATCH = 100;

@@ -3,7 +3,8 @@ import webpush from "web-push";
 import { db } from "../db";
 import { sendNotice } from "../email.ts";
 import { claimEmailNotices } from "../social/email-notices.ts";
-import { claimPending, removeSubscription, subscriptionsOf, type PushMessage } from "./core.ts";
+import { apnsDevicesOf, claimPending, removeApnsDevice, removeSubscription, subscriptionsOf, type PushMessage } from "./core.ts";
+import { apnsConfig, isDeadToken, sendApns } from "./apns.ts";
 
 // Envoi réseau des notifications push. Les clés VAPID identifient ce serveur auprès des
 // services de push (Apple, Google, Mozilla) : prises dans l'environnement si elles y sont
@@ -38,9 +39,11 @@ export function vapid(): Promise<Vapid> {
 export async function deliver(messages: PushMessage[]): Promise<{ sent: number; failed: number }> {
   const tally = { sent: 0, failed: 0 };
   if (!messages.length) return tally;
+  const userIds = [...new Set(messages.map((m) => m.userId))];
+  const apple = deliverToApp(messages, userIds, tally);
   const keys = await vapid();
   const subject = process.env.VAPID_SUBJECT || process.env.APP_URL || "https://www.valyo.si";
-  const subs = await subscriptionsOf(db.query, [...new Set(messages.map((m) => m.userId))]);
+  const subs = await subscriptionsOf(db.query, userIds);
   await Promise.all(messages.flatMap((message) =>
     subs.filter((s) => s.user_id === message.userId).map(async (s) => {
       try {
@@ -59,7 +62,31 @@ export async function deliver(messages: PushMessage[]): Promise<{ sent: number; 
       }
     }),
   ));
+  await apple;
   return tally;
+}
+
+/** L'app iPhone : mêmes messages, par le service d'Apple. Sans clé Apple configurée, rien n'est tenté. */
+async function deliverToApp(messages: PushMessage[], userIds: string[], tally: { sent: number; failed: number }): Promise<void> {
+  const config = apnsConfig();
+  if (!config) return;
+  try {
+    const devices = await apnsDevicesOf(db.query, userIds);
+    if (!devices.length) return;
+    for (const message of messages) {
+      for (const sandbox of [false, true]) {
+        const tokens = devices.filter((d) => d.user_id === message.userId && d.sandbox === sandbox).map((d) => d.token);
+        for (const result of await sendApns(config, sandbox, tokens, message)) {
+          if (result.status === 200) { tally.sent++; continue; }
+          tally.failed++;
+          if (isDeadToken(result.status, result.reason)) await removeApnsDevice(db.query, result.token).catch(() => {});
+          else console.error("[push] envoi refusé par Apple :", result.status, result.reason ?? "");
+        }
+      }
+    }
+  } catch (error) {
+    console.error("[push] envoi vers l'app en échec :", (error as Error).message);
+  }
 }
 
 /** Un passage : réserve ce qui est en attente, puis envoie. */
