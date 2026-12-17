@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Liens universels : le lien de connexion reçu par e-mail s'ouvre dans l'app, pas dans Safari. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:www.valyo.si</string>
+		<string>applinks:valyo.si</string>
+	</array>
+</dict>
+</plist>

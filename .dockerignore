@@ -10,6 +10,7 @@ node_modules
 !**/.env.example
 # Dossiers de travail locaux, inutiles au site.
 automation
+ios
 essais-voix
 creatures-originaux
 **/.venv

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- La radio continue quand l'écran est verrouillé ou que l'app passe à l'arrière-plan. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Le micro sert à enregistrer les messages vocaux que vous envoyez dans les salons.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>L’appareil photo sert à prendre une photo pour votre profil ou une publication.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>Papier</string>
+	</dict>
+</dict>
+</plist>

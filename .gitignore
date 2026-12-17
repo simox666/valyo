@@ -18,3 +18,8 @@ __pycache__/
 
 # Essais de voix à comparer à l'oreille (fichiers locaux)
 essais-voix/
+
+# Application iPhone : réglages personnels de Xcode et produits de compilation
+ios/**/xcuserdata/
+ios/build/
+ios/DerivedData/
