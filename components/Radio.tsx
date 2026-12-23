@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { speechChunks } from "@/lib/lecture.ts";
 import { otherVoice, readVoice, writeVoice, withVoice, VOICE_EVENT, type VoiceChoice } from "@/lib/voix-pref.ts";
 import { DEFAULT_SETTINGS, EXPRESS_TRACKS, readSettings, writeSettings, SETTINGS_EVENT, type RadioSettings } from "@/lib/radio-reglages.ts";
+import { breakSegments, isMusicBreak, songAt } from "@/lib/radio-chansons.ts";
 import { closingSegments, flashVoice, linkSegments, openingSegments, type RadioSegment, type RadioTheme, type RadioVoice } from "@/lib/radio.ts";
 
 export interface RadioTrack {
@@ -52,6 +53,14 @@ function markHeard(id: string) {
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
 const Antenna = () => <svg {...ICON}><circle cx="12" cy="12" r="2" /><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2" /></svg>;
+
+// Les chansons passent à tour de rôle, d'une écoute à l'autre : le rang est retenu sur l'appareil.
+const SONG_KEY = "valyo:radio-chanson";
+function nextSong() {
+  let turn = Math.floor(Math.random() * 1000);
+  try { const kept = Number.parseInt(window.localStorage.getItem(SONG_KEY) ?? "", 10); if (Number.isFinite(kept)) turn = kept + 1; window.localStorage.setItem(SONG_KEY, String(turn)); } catch { /* sans mémoire : une chanson au hasard */ }
+  return songAt(turn);
+}
 
 const unheard = (tracks: RadioTrack[]) => { const heard = new Set(readHeard()); return tracks.filter((t) => !heard.has(t.id)); };
 
@@ -150,6 +159,9 @@ export function RadioDock() {
   const [voice, setVoice] = useState<VoiceChoice>("femme");
   const [settings, setSettings] = useState<RadioSettings>(DEFAULT_SETTINGS);
   const [panel, setPanel] = useState(false);
+  const [song, setSong] = useState<string | null>(null); // titre de la chanson en cours, pendant une pause musicale
+  const onBreak = useRef(false);
+  onBreak.current = song !== null;
   const audio = useRef<HTMLAudioElement | null>(null);
   const run = useRef(0); // invalide les rappels d'une piste quittée
   const live = useRef<{ station: Station | null; index: number }>({ station: null, index: 0 });
@@ -202,7 +214,7 @@ export function RadioDock() {
         };
         say(0);
       };
-      el.onplaying = () => { if (run.current === mine) { setState("playing"); onPlaying(); } };
+      el.onplaying = () => { if (run.current === mine) { setDeviceVoice(false); setState("playing"); onPlaying(); } };
       el.onended = () => { if (run.current === mine) then(); };
       el.onerror = speak;
       el.src = url;
@@ -216,12 +228,18 @@ export function RadioDock() {
         if (k >= segments.length) return then();
         const segment = segments[k];
         const following = segments[k + 1];
-        sound(segmentUrl(segment), segment.kind === "voix" ? segment.text : "", () => (following ? warm(segmentUrl(following)) : beforeEnd()), () => step(k + 1));
+        const title = segment.kind === "son" ? segment.title ?? null : null;
+        setSong(title);
+        if (title && "mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title, artist: "Pause musicale", album: next.name });
+        // Une chanson n'est pas préparée d'avance : elle pèse plusieurs mégaoctets et se lit au fil de l'eau.
+        const ready = () => (following ? (following.kind === "son" && following.title ? undefined : warm(segmentUrl(following))) : beforeEnd());
+        sound(segmentUrl(segment), segment.kind === "voix" ? segment.text : "", ready, () => { setSong(null); step(k + 1); });
       };
       step(0);
     };
     const anchor = readVoice();
-    const headlines = readSettings().titres;
+    const { titres: headlines, pauses } = readSettings();
+    setSong(null);
 
     // Après le dernier article : le rappel des titres et le mot de fin, puis l'arrêt.
     if (at >= next.tracks.length) {
@@ -245,14 +263,16 @@ export function RadioDock() {
       }, () => { markHeard(track.id); play(next, at + 1, "liaison"); });
     };
     const now = new Date();
+    // De temps en temps, selon le réglage de l'auditeur, une chanson remplace la liaison.
+    const musicBreak = (position: number) => { const pick = isMusicBreak(position, pauses) ? nextSong() : null; return pick ? breakSegments(pick, anchor) : null; };
     const before = lead === "ouverture" || lead === "reprise"
       ? openingSegments(next.theme, next.tracks, anchor, { hour: now.getHours(), minute: now.getMinutes() }, lead === "reprise", headlines)
-      : lead === "liaison" ? linkSegments(next.theme, next.tracks, at) : [];
+      : lead === "liaison" ? musicBreak(at) ?? linkSegments(next.theme, next.tracks, at) : [];
     sequence(before, flash, () => warm(flashUrl(track.id)));
 
     if ("mediaSession" in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: track.title, artist: track.source, album: next.name });
-      navigator.mediaSession.setActionHandler("nexttrack", () => { markHeard(track.id); play(next, at + 1); });
+      navigator.mediaSession.setActionHandler("nexttrack", skip);
       navigator.mediaSession.setActionHandler("previoustrack", () => play(next, Math.max(0, at - 1)));
     }
   }
@@ -261,6 +281,7 @@ export function RadioDock() {
   function skip() {
     const { station: s, index: i } = live.current;
     if (!s) return;
+    if (onBreak.current) return play(s, i); // pendant une chanson : on la passe, et le flash qu'elle précédait est joué
     if (s.tracks[i]) markHeard(s.tracks[i].id);
     play(s, i + 1);
   }
@@ -355,7 +376,14 @@ export function RadioDock() {
           <button type="button" aria-pressed={!settings.express} onClick={() => writeSettings({ ...settings, express: false })} className={choice(!settings.express)}>Édition complète</button>
           <button type="button" aria-pressed={settings.express} onClick={() => writeSettings({ ...settings, express: true })} className={choice(settings.express)}>Express</button>
         </Row>
-        <p className="text-xs text-white/60">Ces réglages valent à partir de la prochaine édition lancée.</p>
+        <Row label="Pause musicale" hint="Une chanson tous les 5 flashs, ou tous les 3.">
+          {(["jamais", "parfois", "souvent"] as const).map((value) => (
+            <button key={value} type="button" aria-pressed={settings.pauses === value} onClick={() => writeSettings({ ...settings, pauses: value })} className={choice(settings.pauses === value)}>
+              {value === "jamais" ? "Jamais" : value === "parfois" ? "Parfois" : "Souvent"}
+            </button>
+          ))}
+        </Row>
+        <p className="text-xs text-white/60">Présentation, titres et format valent à partir de la prochaine édition lancée.</p>
       </section>
     )}
     <section aria-label={`Lecteur : ${station.name}`}
@@ -370,10 +398,11 @@ export function RadioDock() {
         </p>
         {ended
           ? <p className="truncate text-sm font-semibold">Vous avez tout écouté.</p>
+          : song ? <p className="truncate text-sm font-semibold" title={song}>♪ {song}</p>
           : <Link href={`/p/${track.id}`} className="block truncate text-sm font-semibold hover:underline" title={track.title}>{track.title}</Link>}
         {!ended && (
           <p className="flex items-center gap-1.5 text-xs text-white/70">
-            <span className="truncate">{track.source}</span>
+            <span className="truncate">{song ? "Pause musicale" : track.source}</span>
             <span aria-hidden>·</span>
 <button type="button" onClick={() => setPanel((open) => !open)} aria-expanded={panel} aria-controls="radio-reglages" className="shrink-0 underline decoration-white/40 underline-offset-2 hover:text-white">
               réglages

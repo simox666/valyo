@@ -65,6 +65,9 @@ function legacyIntro(theme: RadioTheme | null, evening: boolean): string {
 export const headlinesLine = (): RadioLine => ({ key: "une", text: "À la une de cette édition." });
 export const detailLine = (): RadioLine => ({ key: "detail", text: "Le détail de ces informations, tout de suite." });
 export const recapLine = (): RadioLine => ({ key: "rappel", text: "Avant de se quitter, le rappel des titres." });
+/** Autour d'une chanson (lib/radio-chansons.ts). */
+export const pauseLine = (): RadioLine => ({ key: "pause", text: "Une pause en musique." });
+export const backLine = (): RadioLine => ({ key: "retour", text: "On reprend le fil de l’actualité." });
 
 /** Reprise : l'auditeur revient sur une station qu'il a déjà écoutée en partie. */
 export function resumeLine(theme: RadioTheme | null): RadioLine {
@@ -94,6 +97,8 @@ export function radioLine(key: string, themes: readonly RadioTheme[]): string | 
   if (key === "une") return headlinesLine().text;
   if (key === "detail") return detailLine().text;
   if (key === "rappel") return recapLine().text;
+  if (key === "pause") return pauseLine().text;
+  if (key === "retour") return backLine().text;
   let m = /^heure-([01]\d|2[0-3])-([0-5]\d)$/.exec(key);
   if (m) return timeLine(Number(m[1]), Number(m[2])).text;
   m = /^intro-([a-z0-9-]{1,60}?)-(matin|midi|apres-midi|soir|nuit)$/.exec(key);
@@ -135,7 +140,7 @@ export const spokenTitle = (title: string) => (/[.!?…]$/.test(title.trim()) ? 
 // ——— L'édition, morceau par morceau ———
 
 /** Un morceau d'antenne : un son d'habillage (jingle, virgule) ou une phrase dite par une des deux voix. */
-export type RadioSegment = { kind: "son"; url: string } | { kind: "voix"; key: string; text: string; voice: RadioVoice };
+export type RadioSegment = { kind: "son"; url: string; /** Une chanson : son titre s'affiche dans le lecteur. */ title?: string } | { kind: "voix"; key: string; text: string; voice: RadioVoice };
 export interface ProgrammeTrack { id: string; title: string; theme: RadioTheme | null }
 
 /**

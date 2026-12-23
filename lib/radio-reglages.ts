@@ -1,13 +1,17 @@
 // Les réglages de la radio, propres à chaque auditeur et gardés sur son appareil.
 
+import { PAUSES, type Pauses } from "./radio-chansons.ts";
+
 export interface RadioSettings {
   /** Annoncer les titres à l'ouverture et les rappeler à la fin. */
   titres: boolean;
   /** Flash express : les premiers articles seulement, au lieu de l'édition complète. */
   express: boolean;
+  /** Fréquence de la pause musicale. */
+  pauses: Pauses;
 }
 
-export const DEFAULT_SETTINGS: RadioSettings = { titres: true, express: false };
+export const DEFAULT_SETTINGS: RadioSettings = { titres: true, express: false, pauses: "parfois" };
 /** Nombre d'articles d'un flash express. */
 export const EXPRESS_TRACKS = 5;
 
@@ -20,6 +24,7 @@ export function parseSettings(raw: unknown): RadioSettings {
   return {
     titres: typeof value.titres === "boolean" ? value.titres : DEFAULT_SETTINGS.titres,
     express: typeof value.express === "boolean" ? value.express : DEFAULT_SETTINGS.express,
+    pauses: PAUSES.includes(value.pauses as Pauses) ? (value.pauses as Pauses) : DEFAULT_SETTINGS.pauses,
   };
 }
 
