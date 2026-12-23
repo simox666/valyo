@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { clientIp, createIpLimiter } from "@/lib/ip-limit.ts";
 import { getOrCreateAudio, naturalVoice, parseGender, type AudioKind } from "@/lib/lecture-audio.ts";
 import { flashSpeech, guessLang, synthesisSpeech } from "@/lib/lecture.ts";
+import { flashVoice } from "@/lib/radio.ts";
 
 // Fabriquer un son coûte quelques centimes : au plus 60 fabrications par heure et par adresse IP
 // (les sons déjà fabriqués ne sont pas comptés), en plus du plafond quotidien global.
@@ -20,8 +21,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const { id } = await context.params;
   const search = new URL(request.url).searchParams;
   const asked = search.get("type");
-  const gender = parseGender(search.get("voix"));
   const kind: AudioKind = asked === "synthese" ? "synthese" : asked === "flash" ? "flash" : "article";
+  // Radio : la voix d'un flash est fixée par l'article (lib/radio.ts), pas par l'auditeur — un seul son par flash.
+  const gender = kind === "flash" ? flashVoice(id) : parseGender(search.get("voix"));
   const post = await getPost(id);
   if (!post || post.status !== "published") return new Response("Introuvable", { status: 404 });
 

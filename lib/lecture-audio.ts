@@ -243,7 +243,7 @@ export async function sweepLecture(q: Query, minAgeMs = 10 * 60 * 1000): Promise
  * volume sous un nom tiré du texte et de la voix. Comptée dans le plafond quotidien comme le reste. Renvoie le chemin du fichier, ou null si la voix naturelle n'est pas disponible.
  */
 const linesInFlight = new Map<string, Promise<string | null>>();
-export function getOrCreateLine(q: Query, text: string, voice: Voice | null, gender: VoiceGender = "femme"): Promise<string | null> {
+export function getOrCreateLine(q: Query, text: string, voice: Voice | null, gender: VoiceGender = "femme", lang: "fr" | "en" = "fr"): Promise<string | null> {
   const name = `radio-${createHash("sha256").update(`${voiceSignature(gender)}\n${text}`).digest("hex").slice(0, 32)}`;
   const file = path.join(lectureDir(), name);
   const running = linesInFlight.get(name);
@@ -253,7 +253,7 @@ export function getOrCreateLine(q: Query, text: string, voice: Voice | null, gen
     if (!voice) return null;
     try {
       if (!(await reserveAudioChars(q, text.length))) return null;
-      const audio = await withVoiceSlot(() => voice(text, "fr"));
+      const audio = await withVoiceSlot(() => voice(text, lang));
       if (audio.length < 200) return null;
       await mkdir(lectureDir(), { recursive: true });
       const tmp = `${file}.${randomUUID()}.tmp`;
