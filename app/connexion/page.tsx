@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentUser, safeNextPath } from "@/lib/auth";
+import Link from "next/link";
+import { demoAccess } from "@/lib/demo-access";
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = { robots: { index: false }, title: "Connexion" };
@@ -44,6 +46,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </ul>
         <p className="mt-3 text-xs text-muted">Gratuit. Votre adresse e-mail n’est jamais affichée.</p>
       </section>
+      {demoAccess() && (
+        <p className="mt-6 text-center text-xs text-muted">
+          Vous examinez l’application ? <Link href="/connexion/demo" className="btn-link">Accès de démonstration</Link>
+        </p>
+      )}
     </div>
   );
 }
