@@ -154,11 +154,11 @@ const titles = (tracks: readonly ProgrammeTrack[]): RadioSegment[] =>
 
 /**
  * Ouverture : jingle, heure, annonce de la station, puis les titres. À la reprise d'une station entamée,
- * une simple annonce : l'auditeur connaît déjà les titres.
+ * une simple annonce : l'auditeur connaît déjà les titres. `withHeadlines` : réglage de l'auditeur.
  */
-export function openingSegments(theme: RadioTheme | null, tracks: readonly ProgrammeTrack[], anchor: RadioVoice, at: { hour: number; minute: number }, resuming: boolean): RadioSegment[] {
+export function openingSegments(theme: RadioTheme | null, tracks: readonly ProgrammeTrack[], anchor: RadioVoice, at: { hour: number; minute: number }, resuming: boolean, withHeadlines = true): RadioSegment[] {
   if (resuming) return [...sound(RADIO_SOUNDS.jingle), said(resumeLine(theme), anchor)];
-  const headlines = tracks.length >= HEADLINES ? [said(headlinesLine(), anchor), ...titles(tracks), said(detailLine(), anchor)] : [];
+  const headlines = withHeadlines && tracks.length >= HEADLINES ? [said(headlinesLine(), anchor), ...titles(tracks), said(detailLine(), anchor)] : [];
   return [...sound(RADIO_SOUNDS.jingle), said(timeLine(at.hour, at.minute), anchor), said(introLine(theme, editionAt(at.hour)), anchor), ...headlines];
 }
 
@@ -171,7 +171,7 @@ export function linkSegments(theme: RadioTheme | null, tracks: readonly Programm
 }
 
 /** Fermeture : le rappel des titres quand l'édition est assez longue pour en avoir besoin, puis le mot de fin. */
-export function closingSegments(theme: RadioTheme | null, tracks: readonly ProgrammeTrack[], anchor: RadioVoice): RadioSegment[] {
-  const recap = tracks.length > HEADLINES ? [said(recapLine(), anchor), ...titles(tracks)] : [];
+export function closingSegments(theme: RadioTheme | null, tracks: readonly ProgrammeTrack[], anchor: RadioVoice, withHeadlines = true): RadioSegment[] {
+  const recap = withHeadlines && tracks.length > HEADLINES ? [said(recapLine(), anchor), ...titles(tracks)] : [];
   return [...sound(RADIO_SOUNDS.virgule), ...recap, said(outroLine(theme), anchor), ...sound(RADIO_SOUNDS.fin)];
 }

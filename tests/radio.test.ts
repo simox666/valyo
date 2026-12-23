@@ -86,3 +86,8 @@ test("radio : la fermeture rappelle les titres d'une édition longue, puis dit l
   assert.deepEqual(keys(closingSegments(null, tracks, "femme")), ["rappel", ...tracks.slice(0, HEADLINES).map((t) => titleKey(t.id)), "fin-tout"]);
   assert.deepEqual(keys(closingSegments(themes[1], tracks.slice(0, HEADLINES), "femme")), ["fin-ia"]);
 });
+
+test("radio : sans les titres, ni annonce à la une ni rappel", () => {
+  assert.deepEqual(keys(openingSegments(themes[0], tracks, "femme", { hour: 8, minute: 20 }, false, false)), ["heure-08-20", "intro-espace-matin"]);
+  assert.deepEqual(keys(closingSegments(null, tracks, "femme", false)), ["fin-tout"]);
+});

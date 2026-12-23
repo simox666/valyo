@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { speechChunks } from "@/lib/lecture.ts";
 import { otherVoice, readVoice, writeVoice, withVoice, VOICE_EVENT, type VoiceChoice } from "@/lib/voix-pref.ts";
+import { DEFAULT_SETTINGS, EXPRESS_TRACKS, readSettings, writeSettings, SETTINGS_EVENT, type RadioSettings } from "@/lib/radio-reglages.ts";
 import { closingSegments, flashVoice, linkSegments, openingSegments, type RadioSegment, type RadioTheme, type RadioVoice } from "@/lib/radio.ts";
 
 export interface RadioTrack {
@@ -147,6 +148,8 @@ export function RadioDock() {
   const [state, setState] = useState<"loading" | "playing" | "paused" | "ended">("loading");
   const [deviceVoice, setDeviceVoice] = useState(false);
   const [voice, setVoice] = useState<VoiceChoice>("femme");
+  const [settings, setSettings] = useState<RadioSettings>(DEFAULT_SETTINGS);
+  const [panel, setPanel] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
   const run = useRef(0); // invalide les rappels d'une piste quittée
   const live = useRef<{ station: Station | null; index: number }>({ station: null, index: 0 });
@@ -218,13 +221,14 @@ export function RadioDock() {
       step(0);
     };
     const anchor = readVoice();
+    const headlines = readSettings().titres;
 
     // Après le dernier article : le rappel des titres et le mot de fin, puis l'arrêt.
     if (at >= next.tracks.length) {
       const finish = () => { if (run.current === mine) { el.pause(); setState("ended"); } };
       if (!lead || next.tracks.length === 0) return finish();
       setIndex(next.tracks.length - 1); setState("playing");
-      return sequence(closingSegments(next.theme, next.tracks, anchor), finish);
+      return sequence(closingSegments(next.theme, next.tracks, anchor, headlines), finish);
     }
 
     const track = next.tracks[at];
@@ -235,14 +239,14 @@ export function RadioDock() {
       sound(flashUrl(track.id), track.text, () => {
         // Pendant l'écoute, on fait préparer la suite (liaison et flash, ou fermeture) : pas de blanc entre deux articles.
         const following = next.tracks[at + 1];
-        const ahead = following ? linkSegments(next.theme, next.tracks, at + 1) : closingSegments(next.theme, next.tracks, anchor);
+        const ahead = following ? linkSegments(next.theme, next.tracks, at + 1) : closingSegments(next.theme, next.tracks, anchor, headlines);
         if (ahead[0]) warm(segmentUrl(ahead[0]));
         if (following) warm(flashUrl(following.id));
       }, () => { markHeard(track.id); play(next, at + 1, "liaison"); });
     };
     const now = new Date();
     const before = lead === "ouverture" || lead === "reprise"
-      ? openingSegments(next.theme, next.tracks, anchor, { hour: now.getHours(), minute: now.getMinutes() }, lead === "reprise")
+      ? openingSegments(next.theme, next.tracks, anchor, { hour: now.getHours(), minute: now.getMinutes() }, lead === "reprise", headlines)
       : lead === "liaison" ? linkSegments(next.theme, next.tracks, at) : [];
     sequence(before, flash, () => warm(flashUrl(track.id)));
 
@@ -295,7 +299,9 @@ export function RadioDock() {
       // Rien d'écouté, ou tout écouté : la station entière, depuis le début.
       const fresh = unheard(next.tracks);
       const resuming = fresh.length > 0 && fresh.length < next.tracks.length;
-      play(resuming ? { ...next, tracks: fresh } : next, 0, resuming ? "reprise" : "ouverture");
+      // Flash express : l'essentiel seulement, les premiers articles de ce qui allait être joué.
+      const list = resuming ? fresh : next.tracks;
+      play({ ...next, tracks: readSettings().express ? list.slice(0, EXPRESS_TRACKS) : list }, 0, resuming ? "reprise" : "ouverture");
     };
     const other = (event: Event) => {
       if ((event as CustomEvent<string>).detail === DOCK_ID || !live.current.station) return;
@@ -306,11 +312,14 @@ export function RadioDock() {
       setState("paused");
     };
     setVoice(readVoice());
+    setSettings(readSettings());
     const voiceChanged = () => setVoice(readVoice());
+    const settingsChanged = () => setSettings(readSettings());
     window.addEventListener(VOICE_EVENT, voiceChanged);
+    window.addEventListener(SETTINGS_EVENT, settingsChanged);
     window.addEventListener(START, start);
     window.addEventListener(LISTEN, other);
-    return () => { window.removeEventListener(VOICE_EVENT, voiceChanged); window.removeEventListener(START, start); window.removeEventListener(LISTEN, other); };
+    return () => { window.removeEventListener(VOICE_EVENT, voiceChanged); window.removeEventListener(SETTINGS_EVENT, settingsChanged); window.removeEventListener(START, start); window.removeEventListener(LISTEN, other); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -318,7 +327,37 @@ export function RadioDock() {
   const track = station.tracks[Math.min(index, station.tracks.length - 1)];
   const ended = state === "ended";
   const button = "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-30";
+  const choice = (on: boolean) => `rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${on ? "bg-white text-ink" : "text-white/80 ring-1 ring-white/25 hover:bg-white/10"}`;
+  const Row = ({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) => (
+    <div className="flex items-center justify-between gap-3">
+      <p className="min-w-0 text-sm"><span className="font-semibold">{label}</span>{hint && <span className="block text-xs text-white/60">{hint}</span>}</p>
+      <div className="flex shrink-0 gap-1.5">{children}</div>
+    </div>
+  );
   return (
+    <>
+    {panel && (
+      <section id="radio-reglages" aria-label="Réglages de la radio"
+        className="fixed inset-x-2 bottom-[148px] z-30 mx-auto max-w-xl space-y-3 rounded-card bg-ink p-4 text-white shadow-xl ring-1 ring-black/10 lg:inset-x-auto lg:bottom-24 lg:right-5 lg:w-[26rem]">
+        <div className="flex items-center justify-between">
+          <h2 className="font-mono text-[11px] uppercase tracking-wide text-white/70">Réglages de la radio</h2>
+          <button type="button" onClick={() => setPanel(false)} className="text-xs underline decoration-white/40 underline-offset-2 hover:text-white">Fermer</button>
+        </div>
+        <Row label="À la présentation" hint="L’autre voix lit une partie des flashs.">
+          <button type="button" aria-pressed={voice === "femme"} onClick={() => voice !== "femme" && switchVoice()} className={choice(voice === "femme")}>Anaïs</button>
+          <button type="button" aria-pressed={voice === "homme"} onClick={() => voice !== "homme" && switchVoice()} className={choice(voice === "homme")}>Peter</button>
+        </Row>
+        <Row label="Les titres" hint="Annoncés à l’ouverture, rappelés à la fin.">
+          <button type="button" aria-pressed={settings.titres} onClick={() => writeSettings({ ...settings, titres: true })} className={choice(settings.titres)}>Oui</button>
+          <button type="button" aria-pressed={!settings.titres} onClick={() => writeSettings({ ...settings, titres: false })} className={choice(!settings.titres)}>Non</button>
+        </Row>
+        <Row label="Format" hint={`Le flash express s’arrête après ${EXPRESS_TRACKS} articles.`}>
+          <button type="button" aria-pressed={!settings.express} onClick={() => writeSettings({ ...settings, express: false })} className={choice(!settings.express)}>Édition complète</button>
+          <button type="button" aria-pressed={settings.express} onClick={() => writeSettings({ ...settings, express: true })} className={choice(settings.express)}>Express</button>
+        </Row>
+        <p className="text-xs text-white/60">Ces réglages valent à partir de la prochaine édition lancée.</p>
+      </section>
+    )}
     <section aria-label={`Lecteur : ${station.name}`}
       className="fixed inset-x-2 bottom-[76px] z-30 mx-auto flex max-w-xl items-center gap-2 rounded-card bg-ink px-3 py-2 text-white shadow-xl ring-1 ring-black/10 lg:inset-x-auto lg:bottom-5 lg:right-5 lg:w-[26rem]">
       <button type="button" onClick={toggle} aria-label={state === "playing" || state === "loading" ? "Mettre en pause" : ended ? "Réécouter depuis le début" : "Reprendre"}
@@ -336,8 +375,8 @@ export function RadioDock() {
           <p className="flex items-center gap-1.5 text-xs text-white/70">
             <span className="truncate">{track.source}</span>
             <span aria-hidden>·</span>
-            <button type="button" onClick={switchVoice} className="shrink-0 underline decoration-white/40 underline-offset-2 hover:text-white" title={voice === "femme" ? "Une voix de femme présente ; passer à la voix d’homme" : "Une voix d’homme présente ; passer à la voix de femme"}>
-              {voice === "femme" ? "présentatrice" : "présentateur"}
+<button type="button" onClick={() => setPanel((open) => !open)} aria-expanded={panel} aria-controls="radio-reglages" className="shrink-0 underline decoration-white/40 underline-offset-2 hover:text-white">
+              réglages
             </button>
           </p>
         )}
@@ -346,5 +385,6 @@ export function RadioDock() {
       <button type="button" onClick={skip} disabled={ended} aria-label="Article suivant" className={button}><svg {...ICON}><path d="M6 6v12l9-6zM18 6v12" /></svg></button>
       <button type="button" onClick={close} aria-label="Fermer la radio" className={button}><svg {...ICON}><path d="M6 6l12 12M18 6 6 18" /></svg></button>
     </section>
+    </>
   );
 }
