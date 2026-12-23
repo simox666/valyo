@@ -6,7 +6,7 @@ import { FEED_PAGE, listFeed } from "@/lib/data/posts";
 import { listActiveThemes } from "@/lib/data/themes";
 import { getSyntheses } from "@/lib/actus/synthesis.ts";
 import { stationMinutes, stationTracks } from "@/lib/radio-stations.ts";
-import { StationCard } from "@/components/Radio";
+import { RadioSettingsCard, StationCard } from "@/components/Radio";
 import { ThemeTile } from "@/components/ThemeTile";
 import { ShareButton } from "@/components/ShareButton";
 
@@ -30,6 +30,7 @@ export default async function RadioPage() {
   stations.sort((a, b) => Number(b.tracks.length > 0) - Number(a.tracks.length > 0));
 
   return (
+    <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:gap-8">
     <div className="space-y-6">
       <header>
         <p className="label-mono text-accent">L’actu à écouter</p>
@@ -45,6 +46,9 @@ export default async function RadioPage() {
         <Link href="/radio/tout" className="px-1 text-muted hover:text-accent hover:underline">Programme de Radio Tout →</Link>
         <ShareButton path="/radio" title="Radio Valyo : l’actu tech et sciences à écouter" />
       </div>
+
+      {/* Sur téléphone et petit écran, les réglages viennent ici ; sur grand écran, ils sont dans la colonne de droite. */}
+      <div className="xl:hidden"><RadioSettingsCard /></div>
 
       <section aria-labelledby="stations-themes">
         <h2 id="stations-themes" className="label-mono">Une station par thème</h2>
@@ -65,11 +69,13 @@ export default async function RadioPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Le lecteur reste en bas de l’écran pendant que vous parcourez le site ; le titre en cours mène à l’article.</li>
           <li>La radio reprend au premier article que vous n’avez pas encore écouté.</li>
-          <li>Voix de femme ou voix d’homme : le choix se fait dans le lecteur.</li>
+          <li>Présentation, titres, format et pause musicale : tout se règle ici ou depuis le lien « réglages » du lecteur.</li>
           <li>Seuls des articles de presse sont lus, jamais les textes des membres.</li>
         </ul>
         {!user && <p>Pour commenter ce que vous entendez et suivre vos thèmes : <Link href="/connexion?next=/radio" className="font-semibold text-accent hover:underline">rejoindre Valyo</Link>.</p>}
       </section>
+    </div>
+    <aside className="sticky top-24 hidden xl:block"><RadioSettingsCard /></aside>
     </div>
   );
 }

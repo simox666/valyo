@@ -11,9 +11,9 @@
 // le relais pour celui-là. Les articles déjà écoutés sont retenus sur l'appareil pour reprendre aux nouveaux.
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { speechChunks } from "@/lib/lecture.ts";
-import { otherVoice, readVoice, writeVoice, withVoice, VOICE_EVENT, type VoiceChoice } from "@/lib/voix-pref.ts";
+import { readVoice, writeVoice, withVoice, VOICE_EVENT, type VoiceChoice } from "@/lib/voix-pref.ts";
 import { DEFAULT_SETTINGS, EXPRESS_TRACKS, readSettings, writeSettings, SETTINGS_EVENT, type RadioSettings } from "@/lib/radio-reglages.ts";
 import { breakSegments, isMusicBreak, songAt } from "@/lib/radio-chansons.ts";
 import { closingSegments, flashVoice, linkSegments, openingSegments, type RadioSegment, type RadioTheme, type RadioVoice } from "@/lib/radio.ts";
@@ -150,14 +150,73 @@ export function StationCard({ name, theme, tracks, minutes, lead = false, childr
   );
 }
 
+const SONG_NOW = "valyo:radio-chanson-maintenant";
+
+/** Les réglages de l'auditeur. `dark` : dans le lecteur (fond sombre) ; sinon, sur une page (fond clair). */
+function SettingsRows({ dark, onSong }: { dark: boolean; /** Absent : pas de radio à l'antenne, donc pas de chanson à lancer. */ onSong?: () => void }) {
+  const [voice, setVoice] = useState<VoiceChoice>("femme");
+  const [settings, setSettings] = useState<RadioSettings>(DEFAULT_SETTINGS);
+  useEffect(() => {
+    const sync = () => { setVoice(readVoice()); setSettings(readSettings()); };
+    sync();
+    window.addEventListener(VOICE_EVENT, sync);
+    window.addEventListener(SETTINGS_EVENT, sync);
+    return () => { window.removeEventListener(VOICE_EVENT, sync); window.removeEventListener(SETTINGS_EVENT, sync); };
+  }, []);
+  const choice = (on: boolean) => `rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+    dark ? (on ? "bg-white text-ink" : "text-white/80 ring-1 ring-white/25 hover:bg-white/10") : (on ? "bg-ink text-white" : "text-soft ring-1 ring-line hover:ring-accent")}`;
+  const soft = dark ? "text-white/60" : "text-muted";
+  const row = (label: string, hint: string, buttons: React.ReactNode) => (
+    // Dans le lecteur, le libellé et les choix tiennent sur une ligne ; sur une page, la carte peut être étroite : ils s'empilent.
+    <div className={dark ? "flex items-center justify-between gap-3" : "space-y-1.5"}>
+      <p className="min-w-0 text-sm"><span className="font-semibold">{label}</span><span className={`block text-xs ${soft}`}>{hint}</span></p>
+      <div className={`flex shrink-0 flex-wrap gap-1.5 ${dark ? "justify-end" : ""}`}>{buttons}</div>
+    </div>
+  );
+  const set = (next: Partial<RadioSettings>) => writeSettings({ ...settings, ...next });
+  return (
+    <div className="space-y-3">
+      {row("À la présentation", "L’autre voix lit une partie des flashs.", <>
+        <button type="button" aria-pressed={voice === "femme"} onClick={() => writeVoice("femme")} className={choice(voice === "femme")}>Anaïs</button>
+        <button type="button" aria-pressed={voice === "homme"} onClick={() => writeVoice("homme")} className={choice(voice === "homme")}>Peter</button>
+      </>)}
+      {row("Les titres", "Annoncés à l’ouverture, rappelés à la fin.", <>
+        <button type="button" aria-pressed={settings.titres} onClick={() => set({ titres: true })} className={choice(settings.titres)}>Oui</button>
+        <button type="button" aria-pressed={!settings.titres} onClick={() => set({ titres: false })} className={choice(!settings.titres)}>Non</button>
+      </>)}
+      {row("Format", `Le flash express s’arrête après ${EXPRESS_TRACKS} articles.`, <>
+        <button type="button" aria-pressed={!settings.express} onClick={() => set({ express: false })} className={choice(!settings.express)}>Complète</button>
+        <button type="button" aria-pressed={settings.express} onClick={() => set({ express: true })} className={choice(settings.express)}>Express</button>
+      </>)}
+      {row("Pause musicale", "Une chanson tous les 5 flashs, ou tous les 3.", (["jamais", "parfois", "souvent"] as const).map((value) => (
+        <button key={value} type="button" aria-pressed={settings.pauses === value} onClick={() => set({ pauses: value })} className={choice(settings.pauses === value)}>
+          {value === "jamais" ? "Jamais" : value === "parfois" ? "Parfois" : "Souvent"}
+        </button>
+      )))}
+      {onSong && <button type="button" onClick={onSong} className="w-full rounded-md bg-accent px-3 py-2 text-sm font-semibold text-white hover:opacity-90">♪ Écouter une chanson maintenant</button>}
+      <p className={`text-xs ${soft}`}>Présentation, titres et format valent à partir de la prochaine édition lancée.</p>
+    </div>
+  );
+}
+
+/** Page /radio : les réglages, sans avoir à lancer une station pour les trouver. */
+export function RadioSettingsCard() {
+  const live = useOnAir() !== null;
+  const title = useId(); // la carte figure deux fois dans la page (colonne de droite et corps), une seule visible
+  return (
+    <section aria-labelledby={title} className="card space-y-3 p-4 text-ink">
+      <h2 id={title} className="label-mono text-accent">Réglages de la radio</h2>
+      <SettingsRows dark={false} onSong={live ? () => window.dispatchEvent(new Event(SONG_NOW)) : undefined} />
+    </section>
+  );
+}
+
 /** Dans la mise en page : le lecteur, visible seulement quand une radio est lancée. */
 export function RadioDock() {
   const [station, setStation] = useState<Station | null>(null);
   const [index, setIndex] = useState(0);
   const [state, setState] = useState<"loading" | "playing" | "paused" | "ended">("loading");
   const [deviceVoice, setDeviceVoice] = useState(false);
-  const [voice, setVoice] = useState<VoiceChoice>("femme");
-  const [settings, setSettings] = useState<RadioSettings>(DEFAULT_SETTINGS);
   const [panel, setPanel] = useState(false);
   const [song, setSong] = useState<string | null>(null); // titre de la chanson en cours, pendant une pause musicale
   const onBreak = useRef(false);
@@ -296,9 +355,9 @@ export function RadioDock() {
     setPanel(false);
     play(s, state === "ended" ? 0 : Math.min(i, s.tracks.length - 1), "chanson");
   }
+  const playSongRef = useRef(playSong); // la page /radio peut aussi demander une chanson (RadioSettingsCard)
+  playSongRef.current = playSong;
 
-  // Changement de voix à la présentation : il vaut dès la prochaine annonce, sans couper le flash en cours.
-  const switchVoice = () => writeVoice(otherVoice(readVoice()));
 
   function close() {
     run.current++;
@@ -343,15 +402,11 @@ export function RadioDock() {
       audio.current?.pause();
       setState("paused");
     };
-    setVoice(readVoice());
-    setSettings(readSettings());
-    const voiceChanged = () => setVoice(readVoice());
-    const settingsChanged = () => setSettings(readSettings());
-    window.addEventListener(VOICE_EVENT, voiceChanged);
-    window.addEventListener(SETTINGS_EVENT, settingsChanged);
+    const songNow = () => playSongRef.current();
+    window.addEventListener(SONG_NOW, songNow);
     window.addEventListener(START, start);
     window.addEventListener(LISTEN, other);
-    return () => { window.removeEventListener(VOICE_EVENT, voiceChanged); window.removeEventListener(SETTINGS_EVENT, settingsChanged); window.removeEventListener(START, start); window.removeEventListener(LISTEN, other); };
+    return () => { window.removeEventListener(SONG_NOW, songNow); window.removeEventListener(START, start); window.removeEventListener(LISTEN, other); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -359,13 +414,6 @@ export function RadioDock() {
   const track = station.tracks[Math.min(index, station.tracks.length - 1)];
   const ended = state === "ended";
   const button = "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-30";
-  const choice = (on: boolean) => `rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${on ? "bg-white text-ink" : "text-white/80 ring-1 ring-white/25 hover:bg-white/10"}`;
-  const Row = ({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) => (
-    <div className="flex items-center justify-between gap-3">
-      <p className="min-w-0 text-sm"><span className="font-semibold">{label}</span>{hint && <span className="block text-xs text-white/60">{hint}</span>}</p>
-      <div className="flex shrink-0 gap-1.5">{children}</div>
-    </div>
-  );
   return (
     <>
     {panel && (
@@ -375,27 +423,7 @@ export function RadioDock() {
           <h2 className="font-mono text-[11px] uppercase tracking-wide text-white/70">Réglages de la radio</h2>
           <button type="button" onClick={() => setPanel(false)} className="text-xs underline decoration-white/40 underline-offset-2 hover:text-white">Fermer</button>
         </div>
-        <Row label="À la présentation" hint="L’autre voix lit une partie des flashs.">
-          <button type="button" aria-pressed={voice === "femme"} onClick={() => voice !== "femme" && switchVoice()} className={choice(voice === "femme")}>Anaïs</button>
-          <button type="button" aria-pressed={voice === "homme"} onClick={() => voice !== "homme" && switchVoice()} className={choice(voice === "homme")}>Peter</button>
-        </Row>
-        <Row label="Les titres" hint="Annoncés à l’ouverture, rappelés à la fin.">
-          <button type="button" aria-pressed={settings.titres} onClick={() => writeSettings({ ...settings, titres: true })} className={choice(settings.titres)}>Oui</button>
-          <button type="button" aria-pressed={!settings.titres} onClick={() => writeSettings({ ...settings, titres: false })} className={choice(!settings.titres)}>Non</button>
-        </Row>
-        <Row label="Format" hint={`Le flash express s’arrête après ${EXPRESS_TRACKS} articles.`}>
-          <button type="button" aria-pressed={!settings.express} onClick={() => writeSettings({ ...settings, express: false })} className={choice(!settings.express)}>Édition complète</button>
-          <button type="button" aria-pressed={settings.express} onClick={() => writeSettings({ ...settings, express: true })} className={choice(settings.express)}>Express</button>
-        </Row>
-        <Row label="Pause musicale" hint="Une chanson tous les 5 flashs, ou tous les 3.">
-          {(["jamais", "parfois", "souvent"] as const).map((value) => (
-            <button key={value} type="button" aria-pressed={settings.pauses === value} onClick={() => writeSettings({ ...settings, pauses: value })} className={choice(settings.pauses === value)}>
-              {value === "jamais" ? "Jamais" : value === "parfois" ? "Parfois" : "Souvent"}
-            </button>
-          ))}
-        </Row>
-        <button type="button" onClick={playSong} className="w-full rounded-md bg-accent px-3 py-2 text-sm font-semibold text-white hover:opacity-90">♪ Écouter une chanson maintenant</button>
-        <p className="text-xs text-white/60">Présentation, titres et format valent à partir de la prochaine édition lancée.</p>
+        <SettingsRows dark onSong={playSong} />
       </section>
     )}
     <section aria-label={`Lecteur : ${station.name}`}
