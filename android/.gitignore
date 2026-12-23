@@ -1,0 +1,10 @@
+# Produits de compilation, réglages de la machine et clé de signature : rien de tout cela ne va dans le dépôt.
+.gradle/
+build/
+app/build/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+.idea/
+*.iml

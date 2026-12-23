@@ -23,3 +23,5 @@ essais-voix/
 ios/**/xcuserdata/
 ios/build/
 ios/DerivedData/
+
+# Application Android : la clé de signature et les produits de compilation restent hors du dépôt (voir android/.gitignore)

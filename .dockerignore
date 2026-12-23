@@ -11,6 +11,7 @@ node_modules
 # Dossiers de travail locaux, inutiles au site.
 automation
 ios
+android
 essais-voix
 creatures-originaux
 **/.venv
