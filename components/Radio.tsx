@@ -178,7 +178,7 @@ export function RadioDock() {
    * "reprise" une simple annonce, "liaison" une phrase d'enchaînement ; rien quand l'auditeur saute
    * lui-même d'un article à l'autre.
    */
-  function play(next: Station, at: number, lead: "ouverture" | "reprise" | "liaison" | null = null) {
+  function play(next: Station, at: number, lead: "ouverture" | "reprise" | "liaison" | "chanson" | null = null) {
     const mine = ++run.current;
     stopSpeech();
     setStation(next); setDeviceVoice(false);
@@ -265,9 +265,12 @@ export function RadioDock() {
     const now = new Date();
     // De temps en temps, selon le réglage de l'auditeur, une chanson remplace la liaison.
     const musicBreak = (position: number) => { const pick = isMusicBreak(position, pauses) ? nextSong() : null; return pick ? breakSegments(pick, anchor) : null; };
+    // Chanson demandée par l'auditeur depuis les réglages : tout de suite, quel que soit le réglage de fréquence.
+    const songNow = () => { const pick = nextSong(); return pick ? breakSegments(pick, anchor) : []; };
     const before = lead === "ouverture" || lead === "reprise"
       ? openingSegments(next.theme, next.tracks, anchor, { hour: now.getHours(), minute: now.getMinutes() }, lead === "reprise", headlines)
-      : lead === "liaison" ? musicBreak(at) ?? linkSegments(next.theme, next.tracks, at) : [];
+      : lead === "liaison" ? musicBreak(at) ?? linkSegments(next.theme, next.tracks, at)
+      : lead === "chanson" ? songNow() : [];
     sequence(before, flash, () => warm(flashUrl(track.id)));
 
     if ("mediaSession" in navigator) {
@@ -284,6 +287,14 @@ export function RadioDock() {
     if (onBreak.current) return play(s, i); // pendant une chanson : on la passe, et le flash qu'elle précédait est joué
     if (s.tracks[i]) markHeard(s.tracks[i].id);
     play(s, i + 1);
+  }
+
+  // « Écouter une chanson maintenant » : la chanson passe, puis l'article en cours reprend à son début.
+  function playSong() {
+    const { station: s, index: i } = live.current;
+    if (!s || s.tracks.length === 0) return;
+    setPanel(false);
+    play(s, state === "ended" ? 0 : Math.min(i, s.tracks.length - 1), "chanson");
   }
 
   // Changement de voix à la présentation : il vaut dès la prochaine annonce, sans couper le flash en cours.
@@ -383,6 +394,7 @@ export function RadioDock() {
             </button>
           ))}
         </Row>
+        <button type="button" onClick={playSong} className="w-full rounded-md bg-accent px-3 py-2 text-sm font-semibold text-white hover:opacity-90">♪ Écouter une chanson maintenant</button>
         <p className="text-xs text-white/60">Présentation, titres et format valent à partir de la prochaine édition lancée.</p>
       </section>
     )}
