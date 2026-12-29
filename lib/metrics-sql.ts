@@ -267,7 +267,13 @@ SELECT
   (SELECT count(*)::int FROM synthesis_attempts WHERE created_at > now() - interval '30 days') AS syntheses,
   (SELECT coalesce(sum(cost_micros), 0)::float FROM weekly_quiz WHERE created_at > now() - interval '30 days') AS quiz_micros,
   (SELECT count(*)::int FROM post_audio WHERE created_at > now() - interval '30 days') AS audio,
-  (SELECT coalesce(sum(chars), 0)::int FROM post_audio WHERE created_at > now() - interval '30 days') AS audio_chars`;
+  (SELECT coalesce(sum(chars), 0)::int FROM post_audio WHERE created_at > now() - interval '30 days') AS audio_chars,
+  (SELECT count(*)::int FROM post_audio WHERE kind = 'flash' AND created_at > now() - interval '30 days') AS flashes,
+  (SELECT coalesce(sum(chars), 0)::int FROM post_audio WHERE kind = 'flash' AND created_at > now() - interval '30 days') AS flash_chars,
+  (SELECT coalesce(sum(chars), 0)::int FROM audio_budget WHERE day > (now() AT TIME ZONE 'utc')::date - 30) AS voice_chars,
+  (SELECT coalesce(max(chars), 0)::int FROM audio_budget WHERE day > (now() AT TIME ZONE 'utc')::date - 30) AS voice_max_day,
+  (SELECT coalesce(json_agg(json_build_object('day', day::text, 'chars', chars) ORDER BY day DESC), '[]'::json)
+     FROM audio_budget WHERE day > (now() AT TIME ZONE 'utc')::date - 30) AS voice_days`;
 
 export interface UsageAi extends Record<string, unknown> {
   syntheses_micros: number;
@@ -275,4 +281,11 @@ export interface UsageAi extends Record<string, unknown> {
   quiz_micros: number;
   audio: number;
   audio_chars: number;
+  /** Flashs de la radio fabriqués et gardés. */
+  flashes: number;
+  flash_chars: number;
+  /** Caractères envoyés au service de voix (compteur du plafond quotidien) : phrases de la radio et tentatives refusées comprises. */
+  voice_chars: number;
+  voice_max_day: number;
+  voice_days: { day: string; chars: number }[];
 }

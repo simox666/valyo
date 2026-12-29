@@ -39,6 +39,8 @@ function Tile({ label, value, note, delta }: { label: string; value: number; not
   );
 }
 
+const nombre = (n: number) => new Intl.NumberFormat("fr-FR").format(n);
+
 export default async function MetricsPage() {
   const user = await getCurrentUser();
   // Page inexistante pour qui n'est pas administrateur : on ne révèle pas son existence.
@@ -142,9 +144,25 @@ export default async function MetricsPage() {
             <dt className="text-soft">Coût estimé des synthèses</dt><dd className="font-semibold">{money(ai.syntheses_micros)}</dd>
             <dt className="text-soft">Coût estimé des quiz de la semaine</dt><dd className="font-semibold">{money(ai.quiz_micros)}</dd>
             <dt className="text-soft">Lectures audio générées</dt><dd className="font-semibold">{ai.audio}</dd>
-            <dt className="text-soft">Caractères lus à voix haute</dt><dd className="font-semibold">{new Intl.NumberFormat("fr-FR").format(ai.audio_chars)}</dd>
+            <dt className="text-soft">Caractères des lectures gardées</dt><dd className="font-semibold">{nombre(ai.audio_chars)}</dd>
+            <dt className="text-soft">dont flashs de la radio</dt><dd className="font-semibold">{nombre(ai.flash_chars)} ({ai.flashes})</dd>
+            <dt className="text-soft">Caractères envoyés au service de voix</dt><dd className="font-semibold">{nombre(ai.voice_chars)}</dd>
+            <dt className="text-soft">Jour le plus chargé</dt><dd className="font-semibold">{nombre(ai.voice_max_day)}</dd>
           </dl>
-          <p className="mt-3 text-sm text-soft">Coûts estimés d’après les jetons consommés, en dollars ; la facture réelle est chez Anthropic. La voix est facturée par OpenAI et n’est pas chiffrée ici.</p>
+          <p className="mt-3 text-sm text-soft">Coûts estimés d’après les jetons consommés, en dollars ; la facture réelle est chez Anthropic. La voix est facturée par ElevenLabs, à peu près un crédit par caractère envoyé : le total envoyé compte aussi les phrases de la radio et les demandes refusées faute de crédits.</p>
+          {ai.voice_days.length > 0 && (
+            <details className="mt-3 text-sm">
+              <summary className="cursor-pointer font-medium">Voix, jour par jour</summary>
+              <table className="mt-2 w-full text-left">
+                <thead className="border-b border-line text-soft"><tr><th scope="col" className="py-1 pr-3">Jour</th><th scope="col" className="py-1 text-right">Caractères envoyés</th></tr></thead>
+                <tbody>
+                  {ai.voice_days.map((d) => (
+                    <tr key={d.day} className="border-b border-line last:border-0"><th scope="row" className="py-1 pr-3 font-normal">{d.day}</th><td className="py-1 text-right font-semibold">{nombre(d.chars)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          )}
         </section>
       </div>
 
