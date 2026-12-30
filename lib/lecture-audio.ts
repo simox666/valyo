@@ -54,6 +54,15 @@ export async function reserveAudioChars(q: Query, chars: number): Promise<boolea
   return rows.length > 0;
 }
 
+/**
+ * Rend une réservation quand le service de voix a refusé la demande faute de crédits : ce refus n'est pas facturé,
+ * et sans cela une panne de crédits épuise aussi le plafond du jour (30 décembre 2026). Tout autre échec reste compté.
+ */
+async function refundIfOutOfCredits(q: Query, chars: number, error: unknown): Promise<void> {
+  if (!/quota_exceeded/.test((error as Error)?.message ?? "")) return;
+  await q(`UPDATE audio_budget SET chars = greatest(0, chars - $1) WHERE day = (now() AT TIME ZONE 'utc')::date`, [chars]).catch(() => {});
+}
+
 /** Au plus quatre appels au service de voix en même temps dans ce processus. */
 const MAX_VOICE_CALLS = 4;
 let voiceCalls = 0;
@@ -202,6 +211,7 @@ async function produce(q: Query, input: AudioInput, voice: Voice | null): Promis
     audio = Buffer.concat(parts);
   } catch (error) {
     console.error("[lecture] fabrication en échec :", (error as Error).message);
+    await refundIfOutOfCredits(q, text.length, error);
     return { ok: false, reason: "service" };
   }
   if (audio.length < 200) return { ok: false, reason: "service" };
@@ -253,7 +263,7 @@ export function getOrCreateLine(q: Query, text: string, voice: Voice | null, gen
     if (!voice) return null;
     try {
       if (!(await reserveAudioChars(q, text.length))) return null;
-      const audio = await withVoiceSlot(() => voice(text, lang));
+      const audio = await withVoiceSlot(() => voice(text, lang)).catch(async (error) => { await refundIfOutOfCredits(q, text.length, error); throw error; });
       if (audio.length < 200) return null;
       await mkdir(lectureDir(), { recursive: true });
       const tmp = `${file}.${randomUUID()}.tmp`;

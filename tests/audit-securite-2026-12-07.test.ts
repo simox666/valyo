@@ -126,3 +126,16 @@ test("limite IP : l'en-tête garanti par l'hébergeur passe avant X-Forwarded-Fo
   assert.equal(limiter.allow(clientIp(req("198.51.100.1"))), true);
   assert.equal(limiter.allow(clientIp(req("198.51.100.2"))), false, "changer X-Forwarded-For ne contourne plus la limite");
 });
+
+test("voix : un refus faute de crédits ne consomme pas le plafond du jour, un autre échec si", async () => {
+  await audioFixture(async (db, postId) => {
+    const refused: Voice = async () => { throw new Error('Service de voix : réponse 401 {"detail":{"code":"quota_exceeded"}}'); };
+    const broken: Voice = async () => { throw new Error("Service de voix : réponse 500"); };
+    const text = "Un texte assez long pour être lu à voix haute par le service.";
+    const total = async () => (await db.query<{ chars: number }>(`SELECT coalesce(sum(chars), 0)::int AS chars FROM audio_budget`))[0].chars;
+    await getOrCreateAudio(db.query, { postId, kind: "article", text, lang: "fr" }, refused);
+    assert.equal(await total(), 0);
+    await getOrCreateAudio(db.query, { postId, kind: "article", text, lang: "fr" }, broken);
+    assert.equal(await total(), text.length);
+  });
+});

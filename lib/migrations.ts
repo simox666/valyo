@@ -1189,4 +1189,12 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX apns_devices_user ON apns_devices (user_id)`,
     ],
   },
+  {
+    id: "048_budget_audio_apres_panne",
+    statements: [
+      // Panne de crédits du service de voix (fin décembre 2026) : les demandes refusées, non facturées, avaient rempli
+      // le compteur du jour et bloquaient la voix naturelle après le retour des crédits. On efface ces jours faussés.
+      `DELETE FROM audio_budget WHERE day >= DATE '2026-12-27' AND day <= DATE '2026-12-30'`,
+    ],
+  },
 ];
